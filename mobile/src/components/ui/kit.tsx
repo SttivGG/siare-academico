@@ -6,6 +6,7 @@
  * minimum target from the web tokens.
  */
 
+import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -40,6 +41,34 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
       keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
+  );
+}
+
+/** Minimal in-app navigation bar: the root Stack hides the native header. */
+export function AppHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  const router = useRouter();
+  const theme = useTheme();
+
+  return (
+    <View style={styles.appHeader}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Volver"
+        onPress={() => router.back()}
+        style={({ pressed }) => [styles.back, { borderColor: theme.border, opacity: pressed ? 0.7 : 1 }]}>
+        <Text style={[styles.backIcon, { color: theme.text }]}>←</Text>
+      </Pressable>
+      <View style={styles.appHeaderText}>
+        <Text style={[styles.appHeaderTitle, { color: theme.text }]} numberOfLines={1}>
+          {title}
+        </Text>
+        {subtitle ? (
+          <Text style={[styles.appHeaderSubtitle, { color: theme.muted }]} numberOfLines={1}>
+            {subtitle}
+          </Text>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -142,12 +171,19 @@ export function TextField({
   );
 }
 
-export function Notice({ children, tone = 'error' }: { children: ReactNode; tone?: 'error' | 'info' | 'success' }) {
+export function Notice({
+  children,
+  tone = 'error',
+}: {
+  children: ReactNode;
+  tone?: 'error' | 'info' | 'success' | 'warning';
+}) {
   const theme = useTheme();
   const palette = {
     error: { background: theme.dangerBg, border: theme.danger, text: theme.danger },
     info: { background: theme.infoBg, border: theme.info, text: theme.info },
     success: { background: theme.successBg, border: theme.success, text: theme.success },
+    warning: { background: theme.warningBg, border: theme.warning, text: theme.warning },
   }[tone];
 
   return (
@@ -173,6 +209,19 @@ export function Divider() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  appHeader: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  back: {
+    width: target,
+    height: target,
+    borderRadius: radius.control,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  backIcon: { fontFamily: Fonts.semibold, fontSize: 20 },
+  appHeaderText: { flexShrink: 1, gap: 2 },
+  appHeaderTitle: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 26 },
+  appHeaderSubtitle: { fontFamily: Fonts.regular, fontSize: 13 },
   panel: { borderWidth: 1, borderRadius: radius.panel, padding: space[5], gap: space[3] },
   eyebrow: { fontFamily: Fonts.semibold, fontSize: 12, letterSpacing: 0.6, textTransform: 'uppercase' },
   heading: { ...typeScale.title },

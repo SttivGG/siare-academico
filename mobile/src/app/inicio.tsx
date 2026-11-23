@@ -109,6 +109,7 @@ export default function HomeScreen() {
             ) : null}
           </>
         )}
+        <Button title="Ver mis materias" onPress={() => router.push('/materias')} />
         <Button title="Volver a cargar" onPress={() => void load()} variant="secondary" />
       </Panel>
 

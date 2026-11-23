@@ -16,6 +16,8 @@ import {
   onSessionLost,
   type Identity,
   type MfaChallenge,
+  type MfaConfirmation,
+  type MfaEnrollment,
   type Tokens,
   type User,
 } from '@/lib/api';
@@ -31,6 +33,9 @@ type SessionValue = {
   challenge: MfaChallenge | null;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   verifyMfa: (code: string) => Promise<void>;
+  enrollMfa: () => Promise<MfaEnrollment>;
+  confirmMfaEnrollment: (code: string) => Promise<string[]>;
+  recoverMfa: (code: string) => Promise<void>;
   cancelMfa: () => void;
   signOut: () => Promise<{ revoked: boolean }>;
   restore: () => Promise<void>;
@@ -144,6 +149,59 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [challenge, loadProfile],
   );
 
+  const requireChallenge = useCallback((): string => {
+    if (!challenge) {
+      throw new ApiError(401, 'MFA_CHALLENGE_MISSING', 'El desafío venció. Inicia sesión de nuevo.');
+    }
+    return challenge.challengeToken;
+  }, [challenge]);
+
+  const enrollMfa = useCallback(async () => {
+    const challengeToken = requireChallenge();
+    return api.request<MfaEnrollment>('auth/mfa/enroll', {
+      method: 'POST',
+      body: { challengeToken },
+      auth: false,
+    });
+  }, [requireChallenge]);
+
+  const confirmMfaEnrollment = useCallback(
+    async (code: string) => {
+      const challengeToken = requireChallenge();
+      const result = await api.request<MfaConfirmation>('auth/mfa/confirm', {
+        method: 'POST',
+        body: { challengeToken, code: code.trim() },
+        auth: false,
+      });
+      if (!isSession(result.session)) {
+        throw new ApiError(502, 'UPSTREAM_ERROR', 'La confirmación no devolvió una sesión válida.');
+      }
+      await api.adoptSession(result.session);
+      setChallenge(null);
+      await loadProfile();
+      return result.recoveryCodes;
+    },
+    [requireChallenge, loadProfile],
+  );
+
+  const recoverMfa = useCallback(
+    async (code: string) => {
+      const challengeToken = requireChallenge();
+      const tokens = await api.request<Tokens>('auth/mfa/recover', {
+        method: 'POST',
+        body: { challengeToken, code: code.trim() },
+        auth: false,
+      });
+      if (!isSession(tokens)) {
+        throw new ApiError(502, 'UPSTREAM_ERROR', 'La recuperación no devolvió una sesión válida.');
+      }
+      await api.adoptSession(tokens);
+      setChallenge(null);
+      await loadProfile();
+    },
+    [requireChallenge, loadProfile],
+  );
+
   const cancelMfa = useCallback(() => setChallenge(null), []);
 
   const signOut = useCallback(async () => {
@@ -158,8 +216,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<SessionValue>(
-    () => ({ status, user, identity, challenge, signIn, verifyMfa, cancelMfa, signOut, restore }),
-    [status, user, identity, challenge, signIn, verifyMfa, cancelMfa, signOut, restore],
+    () => ({
+      status,
+      user,
+      identity,
+      challenge,
+      signIn,
+      verifyMfa,
+      enrollMfa,
+      confirmMfaEnrollment,
+      recoverMfa,
+      cancelMfa,
+      signOut,
+      restore,
+    }),
+    [
+      status,
+      user,
+      identity,
+      challenge,
+      signIn,
+      verifyMfa,
+      enrollMfa,
+      confirmMfaEnrollment,
+      recoverMfa,
+      cancelMfa,
+      signOut,
+      restore,
+    ],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
