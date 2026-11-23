@@ -15,7 +15,7 @@ la APK trae una por defecto y cada dispositivo puede reemplazarla desde la app, 
 | Documentos | Lista por materia, selección y carga multipart, estado (`UPLOADED`/`PROCESSING`/`READY`/`FAILED`), extracción con clave de idempotencia y lectura de texto por fragmentos. |
 | Errores | Manejo de 400/401/403/404/409/413/415/429/500/503 desde `status` y `code`, nunca desde el texto. |
 | Configuración | Pantalla «Configuración de la API» accesible desde login e inicio. Valida y normaliza la URL, la guarda en `SecureStore` y la aplica al cliente único. Cambiar de servidor cierra la sesión porque los tokens pertenecen al origen anterior. |
-| Diseño | Tokens visuales y copy derivados de `frontend/`, fuente Urbanist, panel único con navegación inferior fija (breakpoint `≤700px` del web) y targets táctiles de 44 dp. |
+| Diseño | Tokens visuales y copy derivados de `frontend/`, fuente Urbanist, pantallas nativas con paneles y navegación por botones grandes (inspirada en el breakpoint `≤700px` del web) y targets táctiles de 44 dp. No es la web embebida ni un tab bar. |
 
 Fuera de alcance, por decisión de equipo: OIDC nativo, actividades/quiz, progreso/ML, modo offline y
 gestión MFA posterior desde ajustes.
