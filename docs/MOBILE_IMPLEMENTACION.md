@@ -109,6 +109,11 @@ npx expo-go url android 58.0.0
 Después se vuelve a abrir el proyecto con `npx expo start --tunnel --go`. La APK de EAS no tiene este
 problema: lleva su propio runtime nativo.
 
+Mientras tanto, el cliente consulta `SecureStore.isAvailableAsync()` antes de escribir. Si el runtime
+no expone el módulo nativo, guarda la URL (y en desarrollo el refresh token) solo en memoria, para que
+la pantalla de configuración y el login sigan siendo probables. La pantalla avisa que el valor no
+sobrevive al cierre de la app. En la APK el almacenamiento cifrado sigue siendo obligatorio.
+
 ### Valor incluido en la APK (`EXPO_PUBLIC_API_URL`)
 
 `mobile/src/lib/config.ts` valida y normaliza el valor compilado, que es el **valor por defecto**;

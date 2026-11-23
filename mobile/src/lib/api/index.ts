@@ -35,5 +35,6 @@ export {
   createMemoryTokenStorage,
   secureEndpointStorage,
   createMemoryEndpointStorage,
+  isVolatileStorage,
 } from './storage';
 export type { TokenStorage, EndpointStorage } from './storage';

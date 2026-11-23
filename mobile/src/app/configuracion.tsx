@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { Badge, Body, Button, Eyebrow, Hint, Notice, Panel, Screen, TextField } from '@/components/ui/kit';
 import { Fonts, space } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { isVolatileStorage } from '@/lib/api';
 import { useEndpoint } from '@/lib/endpoint';
 
 /**
@@ -21,6 +22,21 @@ export default function ConfiguracionScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [volatileStorage, setVolatileStorage] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void isVolatileStorage()
+      .then((value) => {
+        if (active) {
+          setVolatileStorage(value);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // The persisted endpoint is read asynchronously. Until the user edits the
   // field, keep the input in sync with the value actually used by the client.
@@ -100,6 +116,13 @@ export default function ConfiguracionScreen() {
         Usa HTTPS con certificado válido. HTTP solo se acepta hacia el propio dispositivo o el emulador,
         nunca hacia otra máquina de la red.
       </Hint>
+
+      {volatileStorage ? (
+        <Notice tone="info">
+          Este Expo Go no puede guardar datos en el dispositivo: la URL se usa ahora pero se pierde al
+          cerrar la app. Instalá Expo Go 58 para que persista.
+        </Notice>
+      ) : null}
 
       <View style={styles.actions}>
         <Button title="Guardar y usar" onPress={() => void save()} busy={busy} disabled={!edited} />
