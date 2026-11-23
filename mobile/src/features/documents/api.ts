@@ -29,6 +29,12 @@ export const documentsApi = {
       type: asset.mimeType || mimeFor(asset.name),
     } as unknown as Blob);
 
-    return api.request<Document>(subjectPath(subjectId), { method: 'POST', body: form });
+    // Uploads travel through a public HTTPS tunnel on device; the default
+    // 10s deadline is too short for a multipart body on mobile networks.
+    return api.request<Document>(subjectPath(subjectId), {
+      method: 'POST',
+      body: form,
+      timeoutMs: 60_000,
+    });
   },
 };
