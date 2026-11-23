@@ -1,13 +1,86 @@
 /**
  * SIARE design tokens for the mobile client.
  *
- * Source of truth: frontend/src/styles/tokens.css (H6 "Sorvo" neutral glass).
- * Deliberate deviation: React Native has no `backdrop-filter`, so the glass
- * surfaces use the opaque fallback the web already ships for browsers without
- * backdrop-filter support (tokens.css `--glass-fallback`). No fake blur.
+ * Source of truth: frontend/src/styles/tokens.css (H6 "Sorvo" neutral glass)
+ * and frontend/src/app/globals.css. Values are the resolved default profile
+ * (`transparency: 72`, `blur: 10`, `veil: 50` in frontend/src/lib/appearance.ts).
+ * React Native has no `backdrop-filter`, so glass surfaces keep the exact Web
+ * color/alpha and simply omit the blur. No invented compensating colors.
  */
 
 import { Platform } from 'react-native';
+
+/** `tokens.css:26-28,82-84` with the default veil (0). */
+export const scene = {
+  light: {
+    start: 'rgba(244, 244, 244, 0.88)',
+    middle: 'rgba(244, 244, 244, 0.72)',
+    end: 'rgba(244, 244, 244, 0.42)',
+  },
+  dark: {
+    start: 'rgba(12, 18, 24, 0.78)',
+    middle: 'rgba(12, 18, 24, 0.64)',
+    end: 'rgba(12, 18, 24, 0.40)',
+  },
+} as const;
+
+/** `tokens.css:16-25,72-81` with `--appearance-opacity: .28`. */
+export const glass = {
+  light: {
+    primary: 'rgba(255, 255, 255, 0.28)',
+    secondary: 'rgba(255, 255, 255, 0.20)',
+    navigation: 'rgba(255, 255, 255, 0.56)',
+    form: 'rgba(255, 255, 255, 0.38)',
+    reading: 'rgba(250, 251, 252, 0.91)',
+    modal: 'rgba(248, 249, 250, 0.86)',
+    reflection: 'rgba(255, 255, 255, 0.65)',
+    glint: 'rgba(255, 255, 255, 0.22)',
+    shadow: 'rgba(0, 0, 0, 0.22)',
+  },
+  dark: {
+    primary: 'rgba(7, 9, 12, 0.28)',
+    secondary: 'rgba(7, 9, 12, 0.20)',
+    navigation: 'rgba(10, 13, 17, 0.56)',
+    form: 'rgba(7, 9, 12, 0.36)',
+    reading: 'rgba(18, 21, 25, 0.91)',
+    modal: 'rgba(22, 25, 29, 0.86)',
+    reflection: 'rgba(255, 255, 255, 0.12)',
+    glint: 'rgba(255, 255, 255, 0.065)',
+    shadow: 'rgba(0, 0, 0, 0.38)',
+  },
+} as const;
+
+/** `tokens.css:29-32,85-88`. */
+export const pastel = {
+  light: {
+    rose: 'rgba(247, 213, 192, 0.42)',
+    mint: 'rgba(211, 238, 224, 0.42)',
+    cream: 'rgba(244, 231, 204, 0.42)',
+    bluePastel: 'rgba(214, 229, 242, 0.42)',
+  },
+  dark: {
+    rose: 'rgba(172, 113, 80, 0.18)',
+    mint: 'rgba(94, 157, 127, 0.18)',
+    cream: 'rgba(163, 143, 91, 0.18)',
+    bluePastel: 'rgba(109, 139, 167, 0.18)',
+  },
+} as const;
+
+/**
+ * `globals.css:8`: `linear-gradient(100deg, ... start 3%, middle 48%, end 100%)`.
+ * CSS centers the 100deg gradient line on the box and clamps the native points
+ * to 0..1 (`expo-linear-gradient` LinearGradientPoint docs, SDK 58), giving
+ * y = .4118 at x = 0 and y = .5882 at x = 1 with the same .1763 slope.
+ */
+export const sceneGradient: {
+  locations: [number, number, number];
+  start: [number, number];
+  end: [number, number];
+} = {
+  locations: [0.03, 0.48, 1],
+  start: [0, 0.4118],
+  end: [1, 0.5882],
+};
 
 export type Palette = {
   canvas: string;
@@ -22,6 +95,7 @@ export type Palette = {
   control: string;
   selected: string;
   brand: string;
+  brandHover: string;
   onBrand: string;
   focus: string;
   success: string;
@@ -36,9 +110,9 @@ export type Palette = {
 
 const light: Palette = {
   canvas: '#f0f1f2',
-  surface: 'rgba(242, 243, 244, 0.97)',
-  surfaceRaised: 'rgba(255, 255, 255, 0.86)',
-  surfaceReading: 'rgba(250, 251, 252, 0.97)',
+  surface: glass.light.reading,
+  surfaceRaised: 'rgba(255, 255, 255, 0.48)',
+  surfaceReading: glass.light.reading,
   text: '#202124',
   muted: '#34383d',
   faint: '#555b63',
@@ -47,23 +121,24 @@ const light: Palette = {
   control: '#72757a',
   selected: 'rgba(245, 129, 54, 0.16)',
   brand: '#f58136',
+  brandHover: '#ff954f',
   onBrand: '#202020',
   focus: '#642908',
   success: '#28513b',
-  successBg: '#ebf8f0',
+  successBg: 'rgba(235, 248, 240, 0.93)',
   info: '#34465c',
-  infoBg: '#edf4fb',
+  infoBg: 'rgba(237, 244, 251, 0.93)',
   warning: '#70400d',
-  warningBg: '#fff5e0',
+  warningBg: 'rgba(255, 245, 224, 0.93)',
   danger: '#902d39',
-  dangerBg: '#ffeef0',
+  dangerBg: 'rgba(255, 238, 240, 0.93)',
 };
 
 const dark: Palette = {
   canvas: '#15181c',
-  surface: 'rgba(23, 25, 29, 0.97)',
+  surface: glass.dark.reading,
   surfaceRaised: 'rgba(255, 255, 255, 0.09)',
-  surfaceReading: 'rgba(18, 21, 25, 0.97)',
+  surfaceReading: glass.dark.reading,
   text: '#f5f5f5',
   muted: '#e1e3e6',
   faint: '#c4c8ce',
@@ -72,6 +147,7 @@ const dark: Palette = {
   control: '#93979f',
   selected: 'rgba(245, 129, 54, 0.18)',
   brand: '#f58136',
+  brandHover: '#ff954f',
   onBrand: '#202020',
   focus: '#ffc393',
   success: '#c4edd5',
@@ -86,10 +162,7 @@ const dark: Palette = {
 
 export const palette = { light, dark } as const;
 
-/**
- * Legacy aliases kept so the generated `ThemedText`/`ThemedView` keep working.
- * `backgroundElement` maps to the panel surface and `textSecondary` to `muted`.
- */
+/** Legacy aliases kept so the generated `ThemedText`/`ThemedView` keep working. */
 export const Colors = {
   light: {
     ...light,

@@ -7,8 +7,10 @@ import { useFonts } from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { SceneBackground } from '@/components/ui/kit';
 import { palette } from '@/constants/theme';
 import { SessionProvider } from '@/features/auth/session';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -51,11 +53,23 @@ export default function RootLayout() {
       <ThemeProvider value={navigationTheme}>
         <EndpointProvider>
           <SessionProvider>
-            <StatusBar style={isDark ? 'light' : 'dark'} />
-            <Stack screenOptions={{ headerShown: false }} />
+            <View style={[styles.root, { backgroundColor: colors.canvas }]}>
+              <SceneBackground />
+              <StatusBar style={isDark ? 'light' : 'dark'} />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  contentStyle: { backgroundColor: 'transparent' },
+                }}
+              />
+            </View>
           </SessionProvider>
         </EndpointProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+});
