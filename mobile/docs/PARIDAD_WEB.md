@@ -380,6 +380,8 @@ web existente y se nombra; no se inventa un color.
 | Escena (dark) | mismos canales `rgb(12 18 24 / …)` con `.78/.64/.40` y límites `.74/.60/.36` | `tokens.css:82-84` |
 | Velo | `--appearance-veil = (veil-50)/100`; default `veil: 50` → 0 | `frontend/src/lib/appearance.ts:11,32` |
 | Alfas resultantes con default | light `.88 / .72 / .42`; dark `.78 / .64 / .40` | `tokens.css:26-28,82-84` + `appearance.ts:32` |
+| Escena resuelta con perfil por defecto | light `rgba(244,244,244,.88)`, `rgba(244,244,244,.72)`, `rgba(244,244,244,.42)`; dark `rgba(12,18,24,.78)`, `rgba(12,18,24,.64)`, `rgba(12,18,24,.40)` | `tokens.css:26-28,82-84` + `appearance.ts:11,32` |
+| Cristal resuelto con perfil por defecto (`transparency:72` → opacity `.28`) | light primary `rgba(255,255,255,.28)`, secondary `rgba(255,255,255,.20)`, navigation `rgba(255,255,255,.56)`, form `rgba(255,255,255,.38)`, reading `rgba(250,251,252,.91)`, modal `rgba(248,249,250,.86)`, reflection `rgba(255,255,255,.65)`, glint `rgba(255,255,255,.22)`, shadow `rgba(0,0,0,.22)`; dark primary `rgba(7,9,12,.28)`, secondary `rgba(7,9,12,.20)`, navigation `rgba(10,13,17,.56)`, form `rgba(7,9,12,.36)`, reading `rgba(18,21,25,.91)`, modal `rgba(22,25,29,.86)`, reflection `rgba(255,255,255,.12)`, glint `rgba(255,255,255,.065)`, shadow `rgba(0,0,0,.38)` | `tokens.css:16-25,72-80` + `appearance.ts:11,29` |
 | Pisos por fondo alterno | light middle `.74`, end `.56`; dark middle `.74`, end `.68` | `tokens.css:156` |
 | Cristal light | `--glass-primary rgb(255 255 255 / var(--appearance-opacity, .28))`, secondary `.20`/calc, navigation `.56`/calc, form `.38`, modal `.86`, reflection `.65`, glint `.22`, shadow `.22` | `tokens.css:16-25` |
 | Cristal dark | canales `rgb(7 9 12 / …)`, navegación `rgb(10 13 17 / …)`, form `.36`, modal `.86`, reflection `.12`, glint `.065`, shadow `.38` | `tokens.css:72-80` |
@@ -428,11 +430,27 @@ No se cambian colores, textos ni variantes; solo se ajusta el tamaño táctil y 
 | `/configuracion/apariencia` | Sin fetch Spring; `frontend/src/components/appearance-settings.tsx:4-36`, `frontend/src/lib/appearance.ts:1` | Igual si se traslada |
 | Error global, 404, loadings, root layout | Sin endpoint Spring: `frontend/src/app/error.tsx:9-11`, `frontend/src/app/not-found.tsx:4-5`, `frontend/src/app/(student)/administracion/loading.tsx:2`, `frontend/src/app/(student)/sesiones/loading.tsx:2` | Igual |
 | Avisos OIDC en `/login` | Vienen de query params y política local: `frontend/src/app/login/page.tsx:12-15`, `frontend/src/lib/oidc-policy.ts` | No simular |
-| Calendario, notificaciones, estadísticas/logros/rachas, progreso de aprendizaje | Búsqueda en `frontend/` sin coincidencias para `calendario|calendar|agenda|notific|notification|logro|racha|gamific`. Lo que existe es progreso de carga (`frontend/src/components/subject-documents.tsx:122-123`) y preguntas respondidas (`frontend/src/components/activity-player.tsx:82`) | **En desarrollo** |
+| Login federado Google/GitLab | `frontend/src/components/federated-login.tsx:9-42`; en Spring existen `GET /auth/oidc/providers`, `POST /auth/oidc/start` y `POST /auth/oidc/complete` (`docs/openapi.json:2206,2263,2327`), pero el flujo usa callback web fijo y cookies BFF (`docs/CONTRATO_API_MOBILE.md:19,136`) | Mostrar como en la web pero **deshabilitado** con etiqueta `En desarrollo`, sin acción |
+| Calendario, notificaciones, logros/rachas, gamificación | Búsqueda en `frontend/` sin coincidencias para `calendario|calendar|agenda|notific|notification|logro|racha|gamific`. Lo que existe es progreso de carga (`frontend/src/components/subject-documents.tsx:122-123`) y preguntas respondidas (`frontend/src/components/activity-player.tsx:82`) | **Fuera de alcance**: no existe en la web, no se agrega ni se marca `En desarrollo` (decisión del usuario 23/11/2026) |
 
 Límite local de subida `GET /api/files/limits` no es Spring
 (`frontend/src/app/api/files/[...path]/route.ts:54`); en móvil el límite está embebido en
 `mobile/src/lib/documents.ts:9` (15 MiB).
+
+## 4.1 Estado funcional de pantallas restantes
+
+Verificado contra `docs/openapi.json` v0.5.0 (`docs/openapi.json:5`).
+
+| Pantalla | Estado | Evidencia |
+|---|---|---|
+| `/recuperar`, `/recuperar/confirmar` | **Funcional** | `POST /auth/password-reset/request` (`openapi.json:2104`) y `POST /auth/password-reset/complete` (`openapi.json:2155`). Límite: el enlace de reset es web; el enlace nativo sigue pendiente (`docs/CONTRATO_API_MOBILE.md:80`) |
+| `/seguridad` — MFA e identidades | **Funcional** | `GET /users/me/mfa` (`openapi.json:1660`), enroll/confirm/disable/recovery (`:1700,1750,1800,1850`), `GET/DELETE /users/me/identities` (`:2469,2525`), `POST /users/me/identities/start` (`:2406`) |
+| `/seguridad` — OIDC nativo | **En desarrollo** | Callback web fijo + cookies BFF (`docs/CONTRATO_API_MOBILE.md:19,136`); el acuerdo nativo requiere diseño y pruebas adicionales |
+| `/sesiones` | **Funcional** | `GET /users/me/sessions` (`openapi.json:368`), `DELETE /users/me/sessions/{id}` (`:414`), `POST .../revoke-others` (`:468`) y `POST .../revoke-all` (`:511`) |
+| `/administracion` | **Funcional** | `GET /admin/overview` (`openapi.json:554`), `/admin/users` (`:597`), `/admin/users/{id}/access` (`:665`), `/admin/scopes` (`:729`), `/admin/audit` (`:826`), `/admin/parameters/public-registration` (`:894`) |
+| `/configuracion/apariencia` | **En desarrollo** | Sin endpoint Spring; preferencias en `localStorage` (`frontend/src/lib/appearance.ts:1`, `frontend/src/lib/appearance-store.ts:4-5`) |
+| Error global y 404 | **En desarrollo** | Sin endpoint Spring: `frontend/src/app/error.tsx:9-11`, `frontend/src/app/not-found.tsx:4-5`. Solo UI local, sin acción simulada |
+| Actividades / Quiz / Crucigrama en móvil | **En desarrollo** | Las cinco operaciones H3 están en `docs/openapi.json:2582,2674,2775,2858,2951` y la web las consume (`docs/H4_FRONTEND.md:47`), **pero el contrato para desarrollo móvil NO está aprobado por el líder**: `docs/CONTRATOS_EQUIPO.md:235` exige cierre del líder antes del desarrollo móvil y `:241` aclara que aparecer en el documento no equivale a aprobación; `docs/CONTRATO_API_MOBILE.md:140` aún las declara inexistentes (documento desactualizado frente a OpenAPI v0.5.0). No prometer resultados de quiz ni crucigramas |
 
 ---
 
@@ -444,9 +462,9 @@ incompleto o con estructura distinta; **No** = no existe en ese lado; **Solo loc
 | Web | Móvil | Estado | Diferencia concreta con evidencia |
 |---|---|---|---|
 | `/` landing (`app/page.tsx:11`) | Sin equivalente; `/` es portal de arranque (`mobile/src/app/index.tsx:12`) | **No** | Web tiene logo, pasos y health (`page.tsx:19,31-37`); móvil solo spinner y redirect (`index.tsx:16-26`) |
-| `/login` | `/login` (`mobile/src/app/login.tsx:12`) | **Parcial** | Web: `Qué bueno verte de nuevo` + hint de contraseña + `Olvidé mi contraseña` + federado (`login/page.tsx:11`, `auth-form.tsx:39-43`, `federated-login.tsx:17`); móvil: `Tu espacio académico`, `Correo`, link a `/registro` y configuración de API (`login.tsx:64-115`). Falta recuperación y federado |
+| `/login` | `/login` (`mobile/src/app/login.tsx:12`) | **Parcial** | Web: `Qué bueno verte de nuevo` + hint de contraseña + `Olvidé mi contraseña` + federado (`login/page.tsx:11`, `auth-form.tsx:39-43`, `federated-login.tsx:17`); móvil: `Tu espacio académico`, `Correo`, link a `/registro` y configuración de API (`login.tsx:64-115`). Falta recuperación; el federado se muestra deshabilitado con etiqueta `En desarrollo` (`docs/CONTRATO_API_MOBILE.md:19,136`) |
 | `/login/mfa` | `/mfa` (`mobile/src/app/mfa.tsx:21`) | **Parcial** | Web muestra QR en canvas (`mfa-panel.tsx:19,23`); móvil muestra secreto manual (`mfa.tsx:124-132`). Web gestiona desactivar/regenerar desde `/seguridad` (`mfa-panel.tsx:105-110`); móvil no |
-| `/registro` | `/registro` (`mobile/src/app/registro.tsx:12`) | **Parcial** | Mismo `POST /auth/register`; textos propios difieren (`registro/page.tsx:9-10` vs `mobile/registro.tsx:57-59`), sin federado en móvil |
+| `/registro` | `/registro` (`mobile/src/app/registro.tsx:12`) | **Parcial** | Mismo `POST /auth/register`; textos propios difieren (`registro/page.tsx:9-10` vs `mobile/registro.tsx:57-59`); federado deshabilitado con etiqueta `En desarrollo` |
 | `/recuperar`, `/recuperar/confirmar` | No | **No** | Web `password-recovery-form.tsx:29,37-44`; sin ruta móvil |
 | `/sesion/renovar` | No (refresh implícito) | **Parcial** | Web pantalla explícita (`session-renewal.tsx:16-22`); móvil renueva en cliente (`mobile/src/lib/api/client.ts:213`) sin UI |
 | `/inicio` | `/inicio` (`mobile/src/app/inicio.tsx:11`) | **Parcial** | Web: 3 tarjetas estáticas + acciones (`inicio/page.tsx:10-12`); móvil: lista real de hasta 5 materias (`mobile/inicio.tsx:95-106`). Móvil tiene más datos; web tiene más copy |
@@ -462,19 +480,23 @@ incompleto o con estructura distinta; **No** = no existe en ese lado; **Solo loc
 | Error global y 404 | No | **No** | Web `error.tsx:11`, `not-found.tsx:5`; móvil no tiene pantallas de error dedicadas |
 | Sin equivalente | `/` gate de sesión (`mobile/src/app/index.tsx:12`) | **No (solo móvil)** | Necesario por arranque nativo; no es pantalla de contenido |
 | Sin equivalente | `Configuración de la API` en login e inicio (`mobile/src/app/login.tsx:112`, `mobile/src/app/inicio.tsx:118`) | **No (solo móvil)** | Requerido para distribuir el APK sin PC |
-| Calendario / notificaciones / logros / progreso | No en ninguno | **Solo local** | Sin evidencia en `frontend/`; ver Parte 4 |
+| Calendario / notificaciones / logros / gamificación | No en ninguno | **Fuera de alcance** | No existen en la web; no se agregan ni se marcan `En desarrollo` (decisión del usuario 23/11/2026); ver Parte 4 |
 
 ## Prioridad derivada de la matriz (para las fases siguientes)
 
-1. Tokens y sistema visual base: corregir los valores de la Parte 3.2, incorporar escena/cristal/pasteles
-   de la Parte 3.3 sin blur y alinear botones con la Parte 3.4.
-2. Autenticación: traer textos/estados de `/login`, `/registro` y `/login/mfa` sin tocar
-   `session.tsx`, `SecureStore` ni el cliente HTTP.
-3. Inicio y navegación: decidir si el `/inicio` web estático se replica como **En desarrollo** o se
+1. **Fase 1 — sistema visual base**: corregir los valores de la Parte 3.2, incorporar escena/cristal/pasteles
+   de la Parte 3.3 sin blur y alinear botones con la Parte 3.4. El fondo usa `expo-linear-gradient`
+   con los valores resueltos del perfil por defecto y `locations` `0.03 / 0.48 / 1`.
+2. **Autenticación**: traer textos/estados de `/login`, `/registro` y `/login/mfa` sin tocar
+   `session.tsx`, `SecureStore` ni el cliente HTTP. Login federado deshabilitado y etiquetado
+   `En desarrollo`, sin acción.
+3. **Inicio y navegación**: decidir si el `/inicio` web estático se replica como **En desarrollo** o se
    conserva el panel de materias real; no inventar datos.
-4. Materias y documentos: búsqueda/filtros de `subjects-list.tsx:27-38`, estados de
-   `subject-documents.tsx:11` y vista de texto con warnings.
-5. Cierre: pantallas web-only y funcionalidad sin endpoint como tarjetas **En desarrollo**.
+4. **Materias**: búsqueda/filtros de `subjects-list.tsx:27-38` y estados de `subject-documents.tsx:11`.
+5. **Documentos**: vista de texto, estados y warnings, sin inventar fragmentos ni descarga simulada.
+6. **Pantallas restantes**: recuperar, seguridad, sesiones y administración como **Funcional** según
+   Parte 4.1; apariencia, error/404 y actividades/quiz como **En desarrollo**. Calendario,
+   notificaciones y logros quedan **fuera de alcance**. Entrega: 25/11/2026.
 
 Sin cambios de código en esta fase. Lint, typecheck y tests se ejecutan como verificación de
 línea base, no como consecuencia de una modificación.
