@@ -91,6 +91,24 @@ Levantar el stack con los controles oficiales del repo (sin borrar volúmenes ni
 ./scripts/Test-Siare.ps1
 ```
 
+### Probar con Expo Go
+
+Expo Go sirve para ver la app sin compilar APK, **pero su versión de Play Store puede ir detrás del
+SDK del proyecto**. Este cliente usa SDK 58. Si el celular tiene un Expo Go anterior, la pantalla de
+configuración falla con `ExpoSecureStore.default.setValueWithKeyAsync is not a function` (o con
+«Project is incompatible with this version of Expo Go»): el bundle JS pide un método nativo que ese
+runtime no trae. No es un error del cliente ni de la URL.
+
+La solución documentada por Expo es instalar el Expo Go del SDK exacto desde `expo.dev/go`, o sacar
+el enlace con:
+
+```powershell
+npx expo-go url android 58.0.0
+```
+
+Después se vuelve a abrir el proyecto con `npx expo start --tunnel --go`. La APK de EAS no tiene este
+problema: lleva su propio runtime nativo.
+
 ### Valor incluido en la APK (`EXPO_PUBLIC_API_URL`)
 
 `mobile/src/lib/config.ts` valida y normaliza el valor compilado, que es el **valor por defecto**;
