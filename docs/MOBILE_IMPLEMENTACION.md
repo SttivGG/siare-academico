@@ -1,8 +1,9 @@
 # Implementación móvil — SIARE Académico
 
 Estado del entregable del integrante 2. El cliente vive en `mobile/`; este documento describe cómo
-arrancarlo, cómo verificarlo y qué falta para darlo por terminado. La URL de la API es la única
-configuración pública que se distribuye en la APK.
+arrancarlo, cómo verificarlo y qué falta para darlo por terminado. Siguiendo
+`docs/ONBOARDING_MOBILE.md`, la URL de la API es la única configuración pública que se distribuye:
+la APK trae una por defecto y cada dispositivo puede reemplazarla desde la app, sin recompilar.
 
 ## 1. Alcance implementado
 
@@ -13,6 +14,7 @@ configuración pública que se distribuye en la APK.
 | Materias | Lista activa/archivada, alta, edición y archivado. No existe DELETE ni desarchivado en el contrato. |
 | Documentos | Lista por materia, selección y carga multipart, estado (`UPLOADED`/`PROCESSING`/`READY`/`FAILED`), extracción con clave de idempotencia y lectura de texto por fragmentos. |
 | Errores | Manejo de 400/401/403/404/409/413/415/429/500/503 desde `status` y `code`, nunca desde el texto. |
+| Configuración | Pantalla «Configuración de la API» accesible desde login e inicio. Valida y normaliza la URL, la guarda en `SecureStore` y la aplica al cliente único. Cambiar de servidor cierra la sesión porque los tokens pertenecen al origen anterior. |
 | Diseño | Tokens visuales y copy derivados de `frontend/`, fuente Urbanist, panel único con navegación inferior fija (breakpoint `≤700px` del web) y targets táctiles de 44 dp. |
 
 Fuera de alcance, por decisión de equipo: OIDC nativo, actividades/quiz, progreso/ML, modo offline y
@@ -68,6 +70,20 @@ adb -s SERIAL reverse tcp:8180 tcp:8180
 adb -s SERIAL reverse --list
 ```
 
+### URL de la API desde el dispositivo
+
+En login e inicio hay un botón **Configuración de la API**. Ahí se ve el origen en uso y su
+procedencia («Incluida en la APK» o «Guardada en este dispositivo»). Si el equipo acuerda otro host
+—por ejemplo un túnel HTTPS nuevo— cargalo ahí y guardalo: se persiste en `SecureStore` y se aplica
+al cliente único en el acto. No hace falta recompilar. «Usar la URL de la APK» vuelve al valor
+compilado. HTTP solo se acepta hacia loopback/emulador; para otra máquina exige HTTPS con
+certificado válido.
+
+Cambiar de servidor cierra la sesión: el access token vive en memoria y el refresh token en
+`SecureStore`, pero ambos pertenecen al anterior. El proveedor de endpoint espera a haber leído la
+URL guardada antes de intentar restaurar la sesión, para no cambiar un refresh contra el host
+equivocado.
+
 Levantar el stack con los controles oficiales del repo (sin borrar volúmenes ni regenerar claves):
 
 ```powershell
@@ -75,21 +91,23 @@ Levantar el stack con los controles oficiales del repo (sin borrar volúmenes ni
 ./scripts/Test-Siare.ps1
 ```
 
-### Configuración de `EXPO_PUBLIC_API_URL`
+### Valor incluido en la APK (`EXPO_PUBLIC_API_URL`)
 
-`mobile/src/lib/config.ts` valida y normaliza el valor. Reglas:
+`mobile/src/lib/config.ts` valida y normaliza el valor compilado, que es el **valor por defecto**;
+la URL guardada desde el dispositivo gana sobre él. Reglas, compartidas por ambos orígenes:
 
 - Sin variable, usa `http://127.0.0.1:8180` (pensado para `adb reverse`).
 - HTTPS se acepta en cualquier host; HTTP **solo** en `127.0.0.1`, `localhost`, `::1` o `10.0.2.2`.
 - Se rechazan credenciales en la URL, parámetros de consulta, fragmentos y espacios internos.
-- El valor se incrusta en el bundle. Nunca pongas tokens, contraseñas ni secretos en `EXPO_PUBLIC_*`.
+- El valor compilado se incrusta en el bundle. Nunca pongas tokens, contraseñas ni secretos en
+  `EXPO_PUBLIC_*`; la URL guardada en el dispositivo tampoco es un secreto.
 
 Para un teléfono físico **no** sirve `127.0.0.1`: necesitas un endpoint HTTPS con certificado válido,
 por ejemplo un túnel temporal hacia el puerto publicado del PC:
 
 ```powershell
 cloudflared tunnel --url http://127.0.0.1:8180
-# usa el https://<host>.trycloudflare.com que imprima como EXPO_PUBLIC_API_URL
+# pegá el https://<host>.trycloudflare.com que imprima en «Configuración de la API»
 ```
 
 No se habilitó `cleartextTraffic` global: una APK de release no debe enviar credenciales por HTTP.
@@ -100,11 +118,11 @@ No se habilitó `cleartextTraffic` global: una APK de release no debe enviar cre
 cd mobile
 npm run typecheck    # tsc --noEmit
 npm run lint         # eslint .
-npm test             # 27 pruebas, 3 suites
+npm test             # 30 pruebas, 3 suites
 npx expo export --platform android --output-dir .export-check
 ```
 
-Última ejecución: **27/27 pruebas en verde**, lint y typecheck sin errores y export Android correcto
+Última ejecución: **30/30 pruebas en verde**, lint y typecheck sin errores y export Android correcto
 (el export se borra después; no se versiona).
 
 Las pruebas cubren, con `fetch` y almacenamiento **simulados**:
@@ -115,7 +133,10 @@ Las pruebas cubren, con `fetch` y almacenamiento **simulados**:
 - refresh rechazado, refresh con almacenamiento fallido y aviso de pérdida de sesión;
 - logout con revocación confirmada y sin red;
 - mapeo de errores y campos de validación;
-- validación de URL de la API;
+- validación de la URL de la API, incluida la que se carga desde el dispositivo;
+- cambio de servidor: se descartan los tokens del origen anterior y las peticiones siguientes van al
+  nuevo host;
+- persistencia y limpieza de la URL guardada;
 - políticas de documentos (tamaño, extensiones, MIME, mensajes y claves de idempotencia).
 
 ### Lo que NO se verificó
@@ -123,7 +144,7 @@ Las pruebas cubren, con `fetch` y almacenamiento **simulados**:
 | Ítem | Situación real |
 | --- | --- |
 | Login/MFA/materias/documentos contra Spring desde React Native | **No ejecutado.** Las peticiones de las pruebas son mocks; no hubo credenciales ni cuenta sintética creada para este bloque. |
-| Stack Docker al cierre de este bloque | Los contenedores estaban apagados: `compose ps` sin servicios y `127.0.0.1:3100` / `:8180` sin respuesta. En revisiones anteriores estuvo healthy, pero eso no acredita este código. |
+| Stack Docker al cierre de este bloque | Verificado: `docker compose ps` con 9/9 servicios `healthy`; `http://127.0.0.1:3100` → 200, `http://127.0.0.1:8180/health` → `{"status":"UP"}` y `http://127.0.0.1:3100/api/health` → 200. El cambio no tocó imágenes ni configuración de contenedores: no hubo rebuild. |
 | APK generada e instalada | **Pendiente.** No hay build de EAS todavía. |
 | Dispositivo real, permisos de selección de archivos y túnel HTTPS | **Pendiente.** |
 | Subida de un archivo real y extracción de texto real | **Pendiente.** |
@@ -142,32 +163,37 @@ npm ci
 npx eas-cli@latest login
 npx eas-cli@latest init                      # si el proyecto aún no está vinculado; actualiza app.json
 
-# 1) Dejá corriendo el túnel HTTPS en otra terminal y copiá su URL:
+# 1) Opcional: dejá corriendo el túnel HTTPS y fijá su URL como valor por defecto.
 #    cloudflared tunnel --url http://127.0.0.1:8180
-
-# 2) Cargá la URL en el entorno preview de Expo (no en un archivo del repo):
+#    No es obligatorio: la URL también se carga desde la app, sin recompilar.
 npx eas-cli@latest env:set --name EXPO_PUBLIC_API_URL --value "https://TU-HOST-TUNNEL" --environment preview --visibility plaintext
 npx eas-cli@latest env:list --environment preview
 
-# 3) Compilar la APK en la nube:
+# 2) Compilar la APK en la nube:
 npx eas-cli@latest build --profile preview --platform android
 ```
 
-Si no seteás la variable, la APK lleva el valor por defecto `http://127.0.0.1:8180` y **no va a
-conectar** desde un teléfono. Después de cada cambio de túnel hay que repetir `env:set` y el build.
+Si no seteás la variable, la APK lleva `http://127.0.0.1:8180`: alcanza con `adb reverse` en el
+emulador, pero en un teléfono hay que abrir «Configuración de la API» y cargar el HTTPS acordado.
+Así un cambio de túnel no obliga a repetir `env:set` ni el build. `plaintext` es correcto porque la
+URL es configuración pública, no un secreto.
 
 Instalación:
 
 - Emulador: `npx eas-cli@latest build:run -p android --latest`.
 - Teléfono: abrir en el dispositivo la URL de descarga que imprime EAS, o `adb install archivo.apk`.
+- Primera apertura: revisar «Configuración de la API», cargar el HTTPS del equipo si hace falta y
+  recién entonces iniciar sesión.
 
 ## 7. Pendientes para cerrar el entregable
 
 1. Ejecutar los comandos de EAS y conservar el enlace de la APK y el build ID.
-2. Prueba en dispositivo real con el túnel HTTPS: login, MFA (si aplica), alta/edición/archivado de
+2. Instalar la APK y cargar en «Configuración de la API» el HTTPS acordado por el equipo.
+3. Probar en dispositivo real con el túnel HTTPS: login, MFA (si aplica), alta/edición/archivado de
    materia, subida de PDF/DOCX/PPTX/PNG, estado y texto.
-3. Verificar el reintento del refresh tras cerrar y reabrir la app, y el logout sin red.
-4. Revisión de diseño e integración con el líder antes del PR a `main`.
+4. Verificar el reintento del refresh tras cerrar y reabrir la app, y el logout sin red.
+5. Confirmar que al cambiar de URL se cierra la sesión y que la URL guardada sobrevive al reinicio.
+6. Revisión de diseño e integración con el líder antes del PR a `main`.
 
 ## 8. Propuestas para el líder (backend / contrato)
 
@@ -188,4 +214,6 @@ Instalación:
 - Solo se versiona `mobile/.env.example`. `mobile/.env` está ignorado por `.gitignore` del repo.
 - El access token vive en memoria; el refresh token se guarda con `expo-secure-store` (Keystore en
   Android). No hay logs de tokens ni credenciales en URL.
+- La URL de la API elegida en el dispositivo también se guarda con `expo-secure-store`. No es un
+  secreto; «Usar la URL de la APK» la borra y vuelve al valor compilado.
 - No se agregaron secretos, claves, certificados ni `.env` al repositorio.

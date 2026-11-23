@@ -28,6 +28,26 @@ export const secureTokenStorage: TokenStorage = {
   clearRefreshToken: () => SecureStore.deleteItemAsync(REFRESH_KEY, OPTIONS),
 };
 
+/**
+ * Distributable API origin. It is not a secret, but keeping it next to the
+ * refresh credential makes the hand-off to other devices reproducible: the APK
+ * ships a default and each installation can store the endpoint agreed by the
+ * team without rebuilding.
+ */
+export type EndpointStorage = {
+  readApiUrl(): Promise<string | null>;
+  saveApiUrl(url: string): Promise<void>;
+  clearApiUrl(): Promise<void>;
+};
+
+const API_URL_KEY = 'siare.mobile.api-url.v1';
+
+export const secureEndpointStorage: EndpointStorage = {
+  readApiUrl: () => SecureStore.getItemAsync(API_URL_KEY, OPTIONS),
+  saveApiUrl: (url) => SecureStore.setItemAsync(API_URL_KEY, url, OPTIONS),
+  clearApiUrl: () => SecureStore.deleteItemAsync(API_URL_KEY, OPTIONS),
+};
+
 /** In-memory storage used by tests and by the web fallback of SecureStore. */
 export function createMemoryTokenStorage(initial: string | null = null): TokenStorage {
   let value = initial;
@@ -37,6 +57,19 @@ export function createMemoryTokenStorage(initial: string | null = null): TokenSt
       value = token;
     },
     clearRefreshToken: async () => {
+      value = null;
+    },
+  };
+}
+
+export function createMemoryEndpointStorage(initial: string | null = null): EndpointStorage {
+  let value = initial;
+  return {
+    readApiUrl: async () => value,
+    saveApiUrl: async (url) => {
+      value = url;
+    },
+    clearApiUrl: async () => {
       value = null;
     },
   };

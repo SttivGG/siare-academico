@@ -1,3 +1,4 @@
+import { createMemoryEndpointStorage } from '../api/storage';
 import { ConfigurationError, DEFAULT_API_URL, parseApiUrl } from '../config';
 
 describe('parseApiUrl', () => {
@@ -19,6 +20,24 @@ describe('parseApiUrl', () => {
     }
   });
 
+  it('normalises the same way when the URL comes from the device settings', () => {
+    expect(parseApiUrl('https://api.ejemplo.edu/v1/').baseUrl).toBe('https://api.ejemplo.edu/v1');
+    expect(() => parseApiUrl('http://192.168.1.10:8180')).toThrow(ConfigurationError);
+  });
+});
+
+describe('createMemoryEndpointStorage', () => {
+  it('persists and clears the distributable URL', async () => {
+    const storage = createMemoryEndpointStorage();
+    expect(await storage.readApiUrl()).toBeNull();
+    await storage.saveApiUrl('https://api.ejemplo.edu');
+    expect(await storage.readApiUrl()).toBe('https://api.ejemplo.edu');
+    await storage.clearApiUrl();
+    expect(await storage.readApiUrl()).toBeNull();
+  });
+});
+
+describe('parseApiUrl rejection cases', () => {
   it.each([
     ['http://api.example.edu', 'HTTP solo se permite'],
     ['https://user:pass@example.edu', 'credenciales'],

@@ -11,7 +11,7 @@
  *  - A 401 triggers at most one refresh and one retry. Never a loop.
  */
 
-import { API } from '../config';
+import { API, parseApiUrl } from '../config';
 import { ApiError, NetworkError, SessionLostError, toApiError } from './errors';
 import type { LoginInput, RegisterInput, Tokens, User } from './types';
 import { isSession } from './types';
@@ -43,7 +43,7 @@ type FetchInit = NonNullable<Parameters<FetchLike>[1]>;
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 export class ApiClient {
-  private readonly baseUrl: string;
+  private baseUrl: string;
   private readonly storage: TokenStorage;
   private readonly fetchImpl: FetchLike;
   private readonly timeoutMs: number;
@@ -53,11 +53,16 @@ export class ApiClient {
   private refreshInFlight: Promise<void> | null = null;
 
   constructor(options: ApiClientOptions) {
-    this.baseUrl = (options.baseUrl ?? API.baseUrl).replace(/\/+$/, '');
+    this.baseUrl = parseApiUrl(options.baseUrl ?? API.baseUrl).baseUrl;
     this.storage = options.storage;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.onSessionLost = options.onSessionLost;
+  }
+
+  /** Current origin, which may have been changed from the in-app settings. */
+  get endpoint(): string {
+    return this.baseUrl;
   }
 
   get hasAccessToken(): boolean {
@@ -110,6 +115,19 @@ export class ApiClient {
 
   clearLocalSession(): Promise<void> {
     return this.reset();
+  }
+
+  /**
+   * Points the single client at another backend. Tokens belong to the previous
+   * origin, so they are dropped and any pending renewal is awaited first:
+   * letting it commit afterwards would store a credential for the wrong host.
+   */
+  async setBaseUrl(raw: string): Promise<string> {
+    const { baseUrl } = parseApiUrl(raw);
+    if (this.refreshInFlight) await this.refreshInFlight.catch(() => undefined);
+    this.baseUrl = baseUrl;
+    await this.reset();
+    return baseUrl;
   }
 
   async request<T>(path: string, options: RequestOptions = {}): Promise<T> {

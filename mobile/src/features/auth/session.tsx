@@ -21,6 +21,7 @@ import {
   type Tokens,
   type User,
 } from '@/lib/api';
+import { onEndpointChange, useEndpoint } from '@/lib/endpoint';
 
 export type SessionStatus = 'loading' | 'anonymous' | 'authenticated';
 
@@ -48,6 +49,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
+  const { ready: endpointReady } = useEndpoint();
   const alive = useRef(true);
 
   useEffect(() => {
@@ -70,6 +72,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const restore = useCallback(async () => {
     try {
+      // The provider applies a stored endpoint asynchronously. Restoring before
+      // that finishes would exchange a token against the bundled default host.
+      await endpointReady;
       const recovered = await api.restoreSession();
       if (!recovered) {
         if (alive.current) setStatus('anonymous');
@@ -83,7 +88,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         setStatus('anonymous');
       }
     }
-  }, [loadProfile]);
+  }, [loadProfile, endpointReady]);
 
   useEffect(() => {
     // Restoring a session reads SecureStore and the API (external systems);
@@ -96,6 +101,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(
     () =>
       onSessionLost(() => {
+        if (!alive.current) return;
+        setUser(null);
+        setIdentity(null);
+        setChallenge(null);
+        setStatus('anonymous');
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
+      onEndpointChange(() => {
         if (!alive.current) return;
         setUser(null);
         setIdentity(null);

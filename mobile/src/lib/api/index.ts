@@ -30,5 +30,10 @@ export const api = new ApiClient({
 export { ApiClient } from './client';
 export * from './errors';
 export * from './types';
-export { secureTokenStorage, createMemoryTokenStorage } from './storage';
-export type { TokenStorage } from './storage';
+export {
+  secureTokenStorage,
+  createMemoryTokenStorage,
+  secureEndpointStorage,
+  createMemoryEndpointStorage,
+} from './storage';
+export type { TokenStorage, EndpointStorage } from './storage';

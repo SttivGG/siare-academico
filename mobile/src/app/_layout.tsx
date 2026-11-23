@@ -12,6 +12,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { palette } from '@/constants/theme';
 import { SessionProvider } from '@/features/auth/session';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { EndpointProvider } from '@/lib/endpoint';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -48,10 +49,12 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <ThemeProvider value={navigationTheme}>
-        <SessionProvider>
-          <StatusBar style={isDark ? 'light' : 'dark'} />
-          <Stack screenOptions={{ headerShown: false }} />
-        </SessionProvider>
+        <EndpointProvider>
+          <SessionProvider>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
+            <Stack screenOptions={{ headerShown: false }} />
+          </SessionProvider>
+        </EndpointProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

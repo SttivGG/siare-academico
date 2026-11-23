@@ -38,14 +38,14 @@ export function parseApiUrl(raw: string | undefined | null): ApiConfig {
   const value = (raw ?? '').trim();
   if (!value) return { baseUrl: DEFAULT_API_URL, cleartext: true };
 
-  if (/\s/.test(value)) throw new ConfigurationError('EXPO_PUBLIC_API_URL no puede contener espacios.');
+  if (/\s/.test(value)) throw new ConfigurationError('La URL de la API no puede contener espacios.');
   if (value.includes('?') || value.includes('#'))
-    throw new ConfigurationError('EXPO_PUBLIC_API_URL no admite parámetros ni fragmentos.');
+    throw new ConfigurationError('La URL de la API no admite parámetros ni fragmentos.');
   if (value.includes('@'))
-    throw new ConfigurationError('EXPO_PUBLIC_API_URL no admite credenciales en la URL.');
+    throw new ConfigurationError('La URL de la API no admite credenciales en la URL.');
 
   const match = /^(https?):\/\/([^/]+)(\/.*)?$/i.exec(value);
-  if (!match) throw new ConfigurationError('EXPO_PUBLIC_API_URL debe empezar por https:// o http://.');
+  if (!match) throw new ConfigurationError('La URL de la API debe empezar por https:// o http://.');
 
   const protocol = match[1].toLowerCase();
   const authority = match[2];

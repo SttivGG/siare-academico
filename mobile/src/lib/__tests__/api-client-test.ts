@@ -134,6 +134,23 @@ describe('ApiClient', () => {
     expect(onSessionLost).toHaveBeenCalledTimes(1);
   });
 
+  it('switches backend and drops the session tied to the previous origin', async () => {
+    const { client, storage, calls } = clientWith(() => response(200, []));
+    await client.adoptSession(tokens());
+    expect(client.hasAccessToken).toBe(true);
+
+    const next = await client.setBaseUrl('https://api.nueva.edu/');
+
+    expect(next).toBe('https://api.nueva.edu');
+    expect(client.endpoint).toBe('https://api.nueva.edu');
+    expect(client.hasAccessToken).toBe(false);
+    expect(await storage.readRefreshToken()).toBeNull();
+
+    await client.request('subjects');
+    expect(calls[calls.length - 1].url).toBe('https://api.nueva.edu/api/v1/subjects');
+    await expect(client.setBaseUrl('http://otra.edu')).rejects.toThrow(/HTTP/);
+  });
+
   it('reports remote revocation honestly and always clears local state', async () => {
     const success = clientWith(() => response(200, { message: 'ok' }));
     await success.client.adoptSession(tokens());

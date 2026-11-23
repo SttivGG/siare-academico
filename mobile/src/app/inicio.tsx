@@ -114,6 +114,11 @@ export default function HomeScreen() {
       </Panel>
 
       <View style={styles.footer}>
+        <Button
+          title="Configuración de la API"
+          onPress={() => router.push('/configuracion')}
+          variant="secondary"
+        />
         <Button title="Cerrar sesión" onPress={logout} variant="secondary" busy={signingOut} />
       </View>
     </Screen>
@@ -129,5 +134,5 @@ const styles = StyleSheet.create({
   row: { borderTopWidth: 1, paddingTop: space[3], gap: 2 },
   rowTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
   rowHint: { fontFamily: Fonts.regular, fontSize: 13, lineHeight: 18 },
-  footer: { marginTop: 'auto', paddingTop: space[6] },
+  footer: { marginTop: 'auto', paddingTop: space[6], gap: space[3] },
 });

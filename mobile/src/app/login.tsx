@@ -6,14 +6,15 @@ import { Body, Button, Eyebrow, Hint, Notice, Screen, TextField } from '@/compon
 import { Fonts, space } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/hooks/use-theme';
-import { API } from '@/lib/config';
 import { ApiError, errorMessage } from '@/lib/api';
+import { useEndpoint } from '@/lib/endpoint';
 
 export default function LoginScreen() {
   const theme = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams<{ correo?: string }>();
   const { status, signIn } = useSession();
+  const { apiUrl } = useEndpoint();
 
   const [email, setEmail] = useState(typeof params.correo === 'string' ? params.correo : '');
   const [password, setPassword] = useState('');
@@ -101,7 +102,12 @@ export default function LoginScreen() {
       </Hint>
 
       <View style={styles.footer}>
-        <Hint>API: {API.baseUrl}</Hint>
+        <Hint>API: {apiUrl}</Hint>
+        <Button
+          title="Configuración de la API"
+          onPress={() => router.push('/configuracion')}
+          variant="secondary"
+        />
       </View>
     </Screen>
   );
@@ -115,5 +121,5 @@ const styles = StyleSheet.create({
   intro: { gap: space[2] },
   title: { fontFamily: Fonts.bold, fontSize: 30, lineHeight: 36 },
   form: { gap: space[4], marginTop: space[2] },
-  footer: { marginTop: 'auto', paddingTop: space[6] },
+  footer: { marginTop: 'auto', paddingTop: space[6], gap: space[3] },
 });
