@@ -101,6 +101,11 @@ export default function LoginScreen() {
         Las cuentas con doble factor piden un código adicional antes de abrir tu espacio.
       </Hint>
 
+      <View style={styles.signup}>
+        <Body>¿Todavía no tenés cuenta?</Body>
+        <Button title="Crear cuenta" onPress={() => router.push('/registro')} variant="secondary" />
+      </View>
+
       <View style={styles.footer}>
         <Hint>API: {apiUrl}</Hint>
         <Button
@@ -121,5 +126,6 @@ const styles = StyleSheet.create({
   intro: { gap: space[2] },
   title: { fontFamily: Fonts.bold, fontSize: 30, lineHeight: 36 },
   form: { gap: space[4], marginTop: space[2] },
+  signup: { gap: space[2], marginTop: space[5] },
   footer: { marginTop: 'auto', paddingTop: space[6], gap: space[3] },
 });

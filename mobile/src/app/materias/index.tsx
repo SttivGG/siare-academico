@@ -71,7 +71,7 @@ export default function SubjectsScreen() {
               title={subject.name}
               variant="secondary"
               onPress={() =>
-                router.push({ pathname: '/materias/[id]/index', params: { id: subject.id } })
+                router.push({ pathname: '/materias/[id]', params: { id: subject.id } })
               }
             />
             <Text style={[styles.meta, { color: theme.muted }]}>
