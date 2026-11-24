@@ -175,6 +175,13 @@ Rutas técnicas Next, no pantallas: `/api/health` (`frontend/src/app/api/health/
   `frontend/src/app/(student)/layout.tsx:8`), `GET /users/me/identity`
   (`frontend/src/app/(student)/layout.tsx:9`), `POST /auth/logout`
   (`frontend/src/components/student-nav.tsx:56`).
+- En móvil la navegación es una barra inferior flotante con `Inicio`, `Mis materias`, `+`,
+  `Sesiones` y `Seguridad` (`mobile/src/components/ui/navigation.tsx:27-32,61-93`). El `+`
+  abre `Crear materia` → `/materias/nueva`, acción real del web
+  (`frontend/src/components/subjects-list.tsx:34`). `Administración` se mueve al panel de
+  cuenta solo para `ADMIN`/`SUPERADMIN` (`mobile/src/components/ui/navigation.tsx:135,201`);
+  el web filtra por el mismo rol (`frontend/src/components/student-nav.tsx:23`). La barra es
+  estructura nueva: el web usa rail lateral (`frontend/src/components/layout/navigation.module.css:1`).
 - Diálogo de trabajo sin confirmar:
   `Hay trabajo sin confirmar. Puedes seguir trabajando o salir…` y botones
   (`frontend/src/components/academic-provider.tsx:46`).
@@ -496,10 +503,10 @@ incompleto o con estructura distinta; **No** = no existe en ese lado; **Solo loc
 | Edición en `Dialog` dentro de `/materias/[id]` (`subject-workspace.tsx:5,49`) | `/materias/[id]/editar` (`mobile/src/app/materias/[id]/editar.tsx:9`) | **Parcial** | Mismo `PATCH /subjects/{id}`; móvil necesita ruta propia por navegación nativa |
 | `/materias/[id]` workspace de 3 columnas (`subject-workspace.tsx:4,45-54`) | `/materias/[id]` detalle + documentos (`mobile/src/app/materias/[id]/index.tsx:15`) | **Parcial** | Web expone Fuentes/Aprendizaje/Estudio y herramientas (`workspace-shell.tsx:10`, `subject-workspace.tsx:54`); móvil solo detalle y lista de documentos (`:104-163`). Faltan lectura, banco, quiz, crucigrama, intentos y recuperación académica |
 | Visor de texto embebido (`subject-documents.tsx:104`) | `/materias/[id]/documento/[documentId]` (`mobile/.../[documentId].tsx:13`) | **Parcial** | Mismo `GET /documents/{id}/text`; móvil separa la ruta y no tiene descarga ni preview de fragmentos con citas |
-| `/seguridad` | No | **No** | Web MFA + identidades (`seguridad/page.tsx:11-14`); sin ruta móvil |
-| `/sesiones` | No | **No** | Web `GET /users/me/sessions` y revocaciones (`sessions-panel.tsx:20,42,43,51`); sin ruta móvil |
-| `/administracion` | No | **No** | Web `GET /admin/overview` y panel (`administracion/page.tsx:8`, `administration-panel.tsx:30`); sin ruta móvil |
-| `/configuracion/apariencia` | `/configuracion` (`mobile/src/app/configuracion.tsx:15`) | **Pendiente** | Web controla tema/fondo/cristal/velo (`appearance-settings.tsx:17-36`); móvil solo cambia la URL de la API (`:83-131`). Factible con almacenamiento local; no se implementa en esta fase |
+| `/seguridad` | `/seguridad` (`mobile/src/app/seguridad.tsx:3`) | **En desarrollo** | Web MFA + identidades (`seguridad/page.tsx:11-14`); la ruta móvil es placeholder honesto, sin acciones simuladas |
+| `/sesiones` | `/sesiones` (`mobile/src/app/sesiones.tsx:3`) | **En desarrollo** | Web `GET /users/me/sessions` y revocaciones (`sessions-panel.tsx:20,42,43,51`); la ruta móvil es placeholder honesto |
+| `/administracion` | `/administracion` (`mobile/src/app/administracion.tsx:3`) | **En desarrollo** | Web `GET /admin/overview` y panel (`administracion/page.tsx:8`, `administration-panel.tsx:30`); solo se ofrece en el panel de cuenta a `ADMIN`/`SUPERADMIN` |
+| `/configuracion/apariencia` | `/configuracion/apariencia` (`mobile/src/app/configuracion/apariencia.tsx:3`); `/configuracion` sigue siendo la API (`mobile/src/app/configuracion.tsx:15`) | **Pendiente** | Web controla tema/fondo/cristal/velo (`appearance-settings.tsx:17-36`); móvil solo cambia la URL de la API (`:83-131`). Factible con almacenamiento local; no se implementa en esta fase |
 | Error global y 404 | No | **No (rutas aún no creadas)** | Web `error.tsx:11`, `not-found.tsx:5`. Se crearán como pantallas normales con esos textos, sin etiqueta `En desarrollo` |
 | Sin equivalente | `/` gate de sesión (`mobile/src/app/index.tsx:12`) | **No (solo móvil)** | Necesario por arranque nativo; no es pantalla de contenido |
 | Sin equivalente | `Configuración de la API` en login e inicio (`mobile/src/app/login.tsx:112`, `mobile/src/app/inicio.tsx:118`) | **No (solo móvil)** | Requerido para distribuir el APK sin PC |

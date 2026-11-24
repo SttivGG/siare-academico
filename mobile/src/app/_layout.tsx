@@ -11,6 +11,8 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { SceneBackground } from '@/components/ui/kit';
+import { MobileShell } from '@/components/ui/navigation';
+import { MobileShellProvider } from '@/components/ui/shell-context';
 import { palette } from '@/constants/theme';
 import { SessionProvider } from '@/features/auth/session';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -53,16 +55,19 @@ export default function RootLayout() {
       <ThemeProvider value={navigationTheme}>
         <EndpointProvider>
           <SessionProvider>
-            <View style={[styles.root, { backgroundColor: colors.canvas }]}>
-              <SceneBackground />
-              <StatusBar style={isDark ? 'light' : 'dark'} />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  contentStyle: { backgroundColor: 'transparent' },
-                }}
-              />
-            </View>
+            <MobileShellProvider>
+              <View style={[styles.root, { backgroundColor: colors.canvas }]}>
+                <SceneBackground />
+                <StatusBar style={isDark ? 'light' : 'dark'} />
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    contentStyle: { backgroundColor: 'transparent' },
+                  }}
+                />
+                <MobileShell />
+              </View>
+            </MobileShellProvider>
           </SessionProvider>
         </EndpointProvider>
       </ThemeProvider>

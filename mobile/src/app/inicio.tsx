@@ -2,7 +2,8 @@ import { Redirect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { Badge, Body, Button, Eyebrow, Hint, Notice, Panel, Screen } from '@/components/ui/kit';
+import { Badge, Body, Button, Eyebrow, Hint, IconButton, Notice, Panel, Screen } from '@/components/ui/kit';
+import { useMobileShell } from '@/components/ui/shell-context';
 import { Fonts, space } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/hooks/use-theme';
@@ -12,6 +13,7 @@ export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { status, user, identity, signOut } = useSession();
+  const { openAccountMenu } = useMobileShell();
 
   const [subjects, setSubjects] = useState<Subject[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -76,7 +78,10 @@ export default function HomeScreen() {
           <Text style={[styles.name, { color: theme.text }]}>{user.name}</Text>
           <Hint>{user.email}</Hint>
         </View>
-        <Badge>{identity?.role ?? 'USER'}</Badge>
+        <View style={styles.headerActions}>
+          <Badge>{identity?.role ?? 'USER'}</Badge>
+          <IconButton name="account" label="Menú de cuenta" onPress={openAccountMenu} />
+        </View>
       </View>
 
       {notice ? <Notice tone="info">{notice}</Notice> : null}
@@ -127,6 +132,7 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space[3] },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   greeting: { gap: space[1], flexShrink: 1 },
   name: { fontFamily: Fonts.bold, fontSize: 26, lineHeight: 32 },
   panelTitle: { fontFamily: Fonts.semibold, fontSize: 18 },

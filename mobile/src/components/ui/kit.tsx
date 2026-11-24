@@ -18,14 +18,19 @@ import {
   Text,
   TextInput,
   View,
+  type StyleProp,
   type TextInputProps,
   type ViewStyle,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Fonts, glass, radius, scene, sceneGradient, space, target, typeScale } from '@/constants/theme';
+import { Fonts, glass, pastel, radius, scene, sceneGradient, space, target, typeScale } from '@/constants/theme';
+import { useSession } from '@/features/auth/session';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
+
+import { Icon, type IconName } from './Icon';
+import { bottomNavContentHeight, useMobileShell } from './shell-context';
 
 /** Web `body::before`: study-background.webp under the neutral scene gradient. */
 export function SceneBackground() {
@@ -52,9 +57,12 @@ export function SceneBackground() {
 
 export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
   const insets = useSafeAreaInsets();
+  const { hasBottomNav } = useMobileShell();
   const padding: ViewStyle = {
     paddingTop: insets.top + space[4],
-    paddingBottom: insets.bottom + space[6],
+    paddingBottom: hasBottomNav
+      ? Math.max(insets.bottom, 12) + bottomNavContentHeight + space[4]
+      : insets.bottom + space[6],
     paddingHorizontal: space[4],
   };
 
@@ -70,22 +78,78 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
   );
 }
 
-/** Minimal in-app navigation bar: the root Stack hides the native header. */
+type IconButtonVariant = 'plain' | 'brand';
+
+/** Circular header/action control. The web uses 12px corners; the circle is a structural choice. */
+export function IconButton({
+  name,
+  label,
+  onPress,
+  variant = 'plain',
+  size = target,
+  rotate = 0,
+}: {
+  name: IconName;
+  label: string;
+  onPress: () => void;
+  variant?: IconButtonVariant;
+  size?: number;
+  rotate?: number;
+}) {
+  const theme = useTheme();
+  const palette =
+    variant === 'brand'
+      ? { background: theme.brand, border: theme.link, color: theme.onBrand }
+      : { background: 'transparent', border: theme.border, color: theme.text };
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.iconButton,
+        {
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          backgroundColor: pressed
+            ? variant === 'brand'
+              ? theme.brandHover
+              : theme.hover
+            : palette.background,
+          borderColor: palette.border,
+        },
+      ]}>
+      <Icon name={name} color={palette.color} rotate={rotate} />
+    </Pressable>
+  );
+}
+
+/** Root Stack hides the native header; this mirrors the web glass header. */
 export function AppHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   const router = useRouter();
   const theme = useTheme();
   const scheme = useColorScheme();
   const g = glass[scheme === 'dark' ? 'dark' : 'light'];
+  const { hasBottomNav, openAccountMenu } = useMobileShell();
+  const { status } = useSession();
 
   return (
-    <View style={[styles.appHeader, { backgroundColor: g.navigation, borderBottomColor: g.reflection }]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Volver"
-        onPress={() => router.back()}
-        style={({ pressed }) => [styles.back, { borderColor: theme.border, opacity: pressed ? 0.7 : 1 }]}>
-        <Text style={[styles.backIcon, { color: theme.text }]}>←</Text>
-      </Pressable>
+    <View
+      style={[
+        styles.appHeader,
+        {
+          backgroundColor: g.navigation,
+          borderColor: theme.border,
+          shadowColor: g.shadow,
+          shadowOffset: { width: 0, height: 18 },
+          shadowOpacity: 1,
+          shadowRadius: 24,
+          elevation: 18,
+        },
+      ]}>
+      <IconButton name="arrow" label="Volver" rotate={180} onPress={() => router.back()} />
       <View style={styles.appHeaderText}>
         <Text style={[styles.appHeaderTitle, { color: theme.text }]} numberOfLines={1}>
           {title}
@@ -96,6 +160,9 @@ export function AppHeader({ title, subtitle }: { title: string; subtitle?: strin
           </Text>
         ) : null}
       </View>
+      {hasBottomNav && status === 'authenticated' ? (
+        <IconButton name="account" label="Menú de cuenta" onPress={openAccountMenu} />
+      ) : null}
     </View>
   );
 }
@@ -106,7 +173,7 @@ export function Panel({
   variant = 'primary',
 }: {
   children: ReactNode;
-  style?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
   variant?: 'primary' | 'secondary';
 }) {
   const theme = useTheme();
@@ -131,6 +198,73 @@ export function Panel({
   );
 }
 
+/** Panel with the web's `source-note` accent rail: `globals.css:192`. */
+export function AccentCard({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const theme = useTheme();
+  return (
+    <Panel
+      style={[
+        {
+          padding: space[6],
+          borderLeftWidth: 3,
+          borderLeftColor: theme.link,
+          paddingLeft: space[3],
+        },
+        style,
+      ]}>
+      {children}
+    </Panel>
+  );
+}
+
+export function Chip({ children, selected = false }: { children: ReactNode; selected?: boolean }) {
+  const theme = useTheme();
+  const scheme = useColorScheme();
+  const p = pastel[scheme === 'dark' ? 'dark' : 'light'];
+
+  return (
+    <View
+      style={[
+        styles.chip,
+        {
+          backgroundColor: selected ? p.rose : glass[scheme === 'dark' ? 'dark' : 'light'].reading,
+          borderColor: selected ? theme.link : theme.border,
+        },
+      ]}>
+      <Text style={[styles.chipText, { color: theme.link }]}>{children}</Text>
+    </View>
+  );
+}
+
+export function SectionHeader({
+  title,
+  eyebrow,
+  actionLabel,
+  onAction,
+}: {
+  title: string;
+  eyebrow?: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}) {
+  const theme = useTheme();
+
+  return (
+    <View style={styles.sectionHeader}>
+      <View style={styles.sectionHeaderText}>
+        {eyebrow ? <Eyebrow>{eyebrow}</Eyebrow> : null}
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
+      </View>
+      {actionLabel && onAction ? (
+        <Pressable accessibilityRole="button" onPress={onAction} style={styles.sectionAction}>
+          <Text style={[styles.sectionActionText, { color: theme.link }]}>{actionLabel}</Text>
+          <Text style={[styles.sectionActionArrow, { color: theme.link }]}>→</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export function Eyebrow({ children }: { children: ReactNode }) {
   const theme = useTheme();
   return <Text style={[styles.eyebrow, { color: theme.link }]}>{children}</Text>;
@@ -151,7 +285,7 @@ export function Hint({ children }: { children: ReactNode }) {
   return <Text style={[styles.hint, { color: theme.muted }]}>{children}</Text>;
 }
 
-type ButtonVariant = 'primary' | 'secondary' | 'danger';
+type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'subtle';
 
 export function Button({
   title,
@@ -175,6 +309,7 @@ export function Button({
     primary: { background: theme.brand, border: theme.link, text: theme.onBrand },
     secondary: { background: g.form, border: theme.control, text: theme.text },
     danger: { background: theme.dangerBg, border: theme.danger, text: theme.danger },
+    subtle: { background: 'transparent', border: 'transparent', text: theme.muted },
   }[variant];
 
   const palette = inactive
@@ -187,7 +322,14 @@ export function Button({
       accessibilityState={{ disabled: inactive, busy }}
       disabled={inactive}
       onPress={onPress}
-      style={[styles.button, { backgroundColor: palette.background, borderColor: palette.border }]}>
+      style={({ pressed }) => [
+        styles.button,
+        {
+          backgroundColor:
+            pressed && !inactive && variant === 'subtle' ? theme.selected : palette.background,
+          borderColor: palette.border,
+        },
+      ]}>
       {({ pressed }) => (
         <>
           {pressed && !inactive ? (
@@ -283,20 +425,19 @@ const styles = StyleSheet.create({
   appHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space[3],
-    paddingVertical: space[2],
-    borderBottomWidth: 1,
+    gap: space[2],
+    minHeight: 56,
+    paddingHorizontal: space[2],
+    paddingVertical: space[1],
+    borderWidth: 1,
+    borderRadius: 16,
   },
-  back: {
-    width: target,
-    height: target,
-    borderRadius: radius.control,
+  iconButton: {
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  backIcon: { fontFamily: Fonts.semibold, fontSize: 20 },
-  appHeaderText: { flexShrink: 1, gap: 2 },
+  appHeaderText: { flex: 1, gap: 2 },
   appHeaderTitle: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 26 },
   appHeaderSubtitle: { fontFamily: Fonts.regular, fontSize: 13 },
   panel: { borderWidth: 1, borderRadius: radius.panel, padding: space[8], gap: space[3], overflow: 'hidden' },
@@ -343,5 +484,24 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   badgeText: { fontFamily: Fonts.semibold, fontSize: 12 },
+  chip: {
+    borderWidth: 1,
+    borderRadius: radius.sm,
+    paddingHorizontal: space[2],
+    paddingVertical: 2,
+    alignSelf: 'flex-start',
+  },
+  chipText: { fontFamily: Fonts.semibold, fontSize: 12 },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space[6],
+  },
+  sectionHeaderText: { flexShrink: 1 },
+  sectionTitle: { fontFamily: Fonts.semibold, fontSize: 24, lineHeight: 29, letterSpacing: -0.6 },
+  sectionAction: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: space[3] },
+  sectionActionText: { fontFamily: Fonts.semibold, fontSize: 15 },
+  sectionActionArrow: { fontFamily: Fonts.regular, fontSize: 16 },
   divider: { height: 1, width: '100%' },
 });

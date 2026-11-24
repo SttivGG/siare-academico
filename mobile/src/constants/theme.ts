@@ -93,6 +93,7 @@ export type Palette = {
   link: string;
   border: string;
   control: string;
+  hover: string;
   selected: string;
   brand: string;
   brandHover: string;
@@ -119,6 +120,7 @@ const light: Palette = {
   link: '#642908',
   border: 'rgba(32, 34, 38, 0.23)',
   control: '#72757a',
+  hover: 'rgba(0, 0, 0, 0.055)',
   selected: 'rgba(245, 129, 54, 0.16)',
   brand: '#f58136',
   brandHover: '#ff954f',
@@ -145,6 +147,7 @@ const dark: Palette = {
   link: '#ffc393',
   border: 'rgba(255, 255, 255, 0.22)',
   control: '#93979f',
+  hover: 'rgba(255, 255, 255, 0.08)',
   selected: 'rgba(245, 129, 54, 0.18)',
   brand: '#f58136',
   brandHover: '#ff954f',
