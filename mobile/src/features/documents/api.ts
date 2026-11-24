@@ -1,5 +1,6 @@
 /** Document operations on the direct SIARE API (never the web BFF). */
 
+import { Platform } from 'react-native';
 import type { DocumentPickerAsset } from 'expo-document-picker';
 
 import { api, type Document, type DocumentText } from '@/lib/api';
@@ -19,15 +20,33 @@ export const documentsApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
 
-  upload: (subjectId: string, asset: DocumentPickerAsset) => {
+  upload: async (subjectId: string, asset: DocumentPickerAsset) => {
     const form = new FormData();
-    // React Native's fetch understands `{ uri, name, type }` file descriptors;
-    // the DOM `Blob` type is only a TypeScript cast for the FormData signature.
-    form.append('file', {
-      uri: asset.uri,
-      name: asset.name,
-      type: asset.mimeType || mimeFor(asset.name),
-    } as unknown as Blob);
+    let filePayload: unknown = (asset as { file?: File }).file;
+
+    if (!filePayload && Platform.OS === 'web') {
+      try {
+        const res = await fetch(asset.uri);
+        const blob = await res.blob();
+        filePayload = new File([blob], asset.name, {
+          type: asset.mimeType || mimeFor(asset.name),
+        });
+      } catch {
+        filePayload = {
+          uri: asset.uri,
+          name: asset.name,
+          type: asset.mimeType || mimeFor(asset.name),
+        };
+      }
+    } else if (!filePayload) {
+      filePayload = {
+        uri: asset.uri,
+        name: asset.name,
+        type: asset.mimeType || mimeFor(asset.name),
+      };
+    }
+
+    form.append('file', filePayload as Blob);
 
     // Uploads travel through a public HTTPS tunnel on device; the default
     // 10s deadline is too short for a multipart body on mobile networks.

@@ -157,7 +157,13 @@ export class ApiClient {
     const headers: Record<string, string> = { Accept: 'application/json', ...options.headers };
     const init: FetchInit = { method: options.method ?? 'GET', headers };
 
-    if (options.body instanceof FormData) {
+    const isFormData =
+      options.body != null &&
+      (options.body instanceof FormData ||
+        typeof (options.body as { append?: unknown }).append === 'function');
+
+    if (isFormData) {
+      delete headers['Content-Type'];
       init.body = options.body as unknown as FetchInit['body'];
     } else if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';

@@ -271,3 +271,5 @@ export function useSession(): SessionValue {
   if (!value) throw new Error('useSession debe usarse dentro de SessionProvider.');
   return value;
 }
+
+export const useAuthSession = useSession;

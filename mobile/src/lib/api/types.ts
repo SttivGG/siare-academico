@@ -169,3 +169,88 @@ export type LoginInput = {
   email: string;
   password: string;
 };
+
+export type ActivityType = 'QUIZ' | 'CROSSWORD';
+
+export type ActivitySummary = {
+  activityId: string;
+  subjectId: string;
+  type: ActivityType;
+  title: string;
+  available: boolean;
+};
+
+export type Option = {
+  id: string;
+  text: string;
+};
+
+export type Question = {
+  id: string;
+  prompt: string;
+  options: Option[];
+  topic?: string;
+  explanation?: string;
+};
+
+export type Clue = {
+  id: string;
+  number: number;
+  row: number;
+  column: number;
+  direction: 'ACROSS' | 'DOWN';
+  length: number;
+  clue: string;
+};
+
+export type QuizActivity = {
+  activityId: string;
+  subjectId: string;
+  type: 'QUIZ';
+  title: string;
+  status: string;
+  createdAt: string;
+  content: {
+    questions: Question[];
+  };
+};
+
+export type CrosswordActivity = {
+  activityId: string;
+  subjectId: string;
+  type: 'CROSSWORD';
+  title: string;
+  status: string;
+  createdAt: string;
+  content: {
+    rows: number;
+    columns: number;
+    cells: { row: number; column: number }[];
+    clues: Clue[];
+  };
+};
+
+export type Activity = QuizActivity | CrosswordActivity;
+
+export type EvaluationItem = {
+  id: string;
+  correct: boolean;
+  submitted: string | null;
+  expected: string;
+  rationale: string;
+  feedback: string;
+};
+
+export type Evaluation = {
+  attemptId: string;
+  activityId: string;
+  subjectId: string;
+  activityType: ActivityType;
+  percentage: number;
+  points: number;
+  total: number;
+  occurredAt: string;
+  feedback: string;
+  items: EvaluationItem[];
+};
+

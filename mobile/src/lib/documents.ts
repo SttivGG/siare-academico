@@ -36,8 +36,13 @@ export function documentErrorMessage(code: string | null): string | null {
 
 /** Returns a user-facing message, or null when the asset is acceptable. */
 export function validateDocument(file: { name: string; size?: number | null }): string | null {
-  if (!file.size) return 'El archivo está vacío. Selecciona otro documento.';
-  if (file.size > MAX_DOCUMENT_BYTES) return `El archivo supera el límite de ${MAX_DOCUMENT_BYTES / 1024 / 1024} MiB.`;
+  const size = file.size ?? (file as { file?: File }).file?.size;
+  if (size !== undefined && size !== null && size <= 0) {
+    return 'El archivo está vacío. Selecciona otro documento.';
+  }
+  if (size && size > MAX_DOCUMENT_BYTES) {
+    return `El archivo supera el límite de ${MAX_DOCUMENT_BYTES / 1024 / 1024} MiB.`;
+  }
   const extension = file.name.split('.').at(-1)?.toLowerCase() ?? '';
   if (!DOCUMENT_EXTENSIONS.includes(extension as (typeof DOCUMENT_EXTENSIONS)[number])) {
     return 'Formato no soportado. Usa PDF, DOCX, PPTX, JPG, JPEG o PNG. Los formatos DOC y PPT antiguos no se admiten.';

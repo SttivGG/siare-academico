@@ -175,13 +175,15 @@ Rutas técnicas Next, no pantallas: `/api/health` (`frontend/src/app/api/health/
   `frontend/src/app/(student)/layout.tsx:8`), `GET /users/me/identity`
   (`frontend/src/app/(student)/layout.tsx:9`), `POST /auth/logout`
   (`frontend/src/components/student-nav.tsx:56`).
-- En móvil la navegación es una barra inferior flotante con `Inicio`, `Mis materias`, `+`,
-  `Sesiones` y `Seguridad` (`mobile/src/components/ui/navigation.tsx:27-32,61-93`). El `+`
-  abre `Crear materia` → `/materias/nueva`, acción real del web
-  (`frontend/src/components/subjects-list.tsx:34`). `Administración` se mueve al panel de
-  cuenta solo para `ADMIN`/`SUPERADMIN` (`mobile/src/components/ui/navigation.tsx:135,201`);
-  el web filtra por el mismo rol (`frontend/src/components/student-nav.tsx:23`). La barra es
-  estructura nueva: el web usa rail lateral (`frontend/src/components/layout/navigation.module.css:1`).
+- En móvil la navegación es una barra inferior flotante con `Inicio`, `Mis materias`,
+  `Sesiones` y `Seguridad` (`mobile/src/components/ui/navigation.tsx:34-39,60-92`). No hay
+  `+` central: el usuario lo rechazó; crear materia queda en el botón de la página
+  `Mis materias`, `+ Crear materia` (`mobile/src/app/materias/index.tsx:65-69`), con el mismo
+  texto del web (`frontend/src/app/(student)/materias/page.tsx:7`). `Administración` se mueve al
+  panel de cuenta solo para `ADMIN`/`SUPERADMIN`
+  (`mobile/src/components/ui/navigation.tsx:133,205`); el web filtra por el mismo rol
+  (`frontend/src/components/student-nav.tsx:23`). La barra es estructura nueva: el web usa rail
+  lateral (`frontend/src/components/layout/navigation.module.css:1`).
 - Diálogo de trabajo sin confirmar:
   `Hay trabajo sin confirmar. Puedes seguir trabajando o salir…` y botones
   (`frontend/src/components/academic-provider.tsx:46`).

@@ -218,6 +218,8 @@ export const Fonts = {
   medium: 'Urbanist_500Medium',
   semibold: 'Urbanist_600SemiBold',
   bold: 'Urbanist_700Bold',
+  sans: 'Urbanist_400Regular',
+  serif: 'Urbanist_700Bold',
   /** The generated ThemedText uses `Fonts.mono` for the `code` variant. */
   mono: Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' }),
 } as const;

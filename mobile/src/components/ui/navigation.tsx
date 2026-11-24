@@ -1,21 +1,29 @@
 /**
- * Authenticated shell: floating bottom bar with a real "Crear materia" action
- * in the centre, plus the account panel. Destinations, labels and the role
- * rule come from frontend/src/components/student-nav.tsx:23,65-67.
+ * Authenticated shell: floating bottom bar with four destinations and the
+ * account sheet. Destinations, labels and the role rule come from
+ * frontend/src/components/student-nav.tsx:23,65-67.
  */
 
 import { usePathname, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Fonts, glass, radius, space, target, typeScale } from '@/constants/theme';
+import { Fonts, glass, radius, space, typeScale } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Icon, type IconName } from './Icon';
-import { Notice } from './kit';
+import { Divider, Notice } from './kit';
 import { bottomNavContentHeight, useMobileShell } from './shell-context';
 
 type Href = Parameters<ReturnType<typeof useRouter>['push']>[0];
@@ -34,6 +42,9 @@ function isActive(pathname: string, href: NavHref): boolean {
   return pathname === href || (href === '/materias' && pathname.startsWith('/materias/'));
 }
 
+/** Backdrop of the web dialog (`frontend/src/components/ui/dialog.module.css:2`). */
+const SCRIM = 'rgba(10, 12, 15, 0.42)';
+
 export function MobileShell() {
   const { hasBottomNav, accountMenuOpen } = useMobileShell();
   if (!hasBottomNav) return null;
@@ -41,7 +52,7 @@ export function MobileShell() {
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       <BottomNav />
-      {accountMenuOpen ? <BottomPanel /> : null}
+      <AccountSheet key={accountMenuOpen ? 'open' : 'closed'} />
     </View>
   );
 }
@@ -53,9 +64,6 @@ function BottomNav() {
   const scheme = useColorScheme();
   const g = glass[scheme === 'dark' ? 'dark' : 'light'];
   const insets = useSafeAreaInsets();
-
-  const left = MAIN_LINKS.slice(0, 2);
-  const right = MAIN_LINKS.slice(2);
 
   return (
     <View
@@ -74,21 +82,11 @@ function BottomNav() {
           elevation: 18,
         },
       ]}>
-      <View style={styles.group}>{left.map((link) => <NavItem key={link.href} link={link} pathname={pathname} onPress={() => router.push(link.href)} />)}</View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Crear materia"
-        onPress={() => router.push('/materias/nueva')}
-        style={({ pressed }) => [
-          styles.plus,
-          {
-            backgroundColor: pressed ? theme.brandHover : theme.brand,
-            borderColor: theme.link,
-          },
-        ]}>
-        <Text style={[styles.plusGlyph, { color: theme.onBrand }]}>+</Text>
-      </Pressable>
-      <View style={styles.group}>{right.map((link) => <NavItem key={link.href} link={link} pathname={pathname} onPress={() => router.push(link.href)} />)}</View>
+      <View style={styles.group}>
+        {MAIN_LINKS.map((link) => (
+          <NavItem key={link.href} link={link} pathname={pathname} onPress={() => router.push(link.href)} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -120,18 +118,20 @@ function NavItem({ link, pathname, onPress }: { link: NavLink; pathname: string;
   );
 }
 
-function BottomPanel() {
+function AccountSheet() {
   const router = useRouter();
   const theme = useTheme();
   const scheme = useColorScheme();
   const g = glass[scheme === 'dark' ? 'dark' : 'light'];
   const insets = useSafeAreaInsets();
-  const { closeAccountMenu } = useMobileShell();
+  const { height } = useWindowDimensions();
+  const { accountMenuOpen, closeAccountMenu } = useMobileShell();
   const { user, identity, signOut } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const admin = identity?.role === 'ADMIN' || identity?.role === 'SUPERADMIN';
+  const bottomInset = Math.max(insets.bottom, 12);
 
   function go(href: NavHref) {
     closeAccountMenu();
@@ -158,51 +158,59 @@ function BottomPanel() {
   }
 
   return (
-    <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Cerrar menú de cuenta"
-        onPress={closeAccountMenu}
-        style={StyleSheet.absoluteFill}
-      />
-      <View
-        style={[
-          styles.panelWrap,
-          {
-            left: space[3],
-            right: space[3],
-            bottom: Math.max(insets.bottom, 12) + bottomNavContentHeight + space[2],
-          },
-        ]}>
-        <View
-          accessibilityRole="menu"
-          style={[
-            styles.panel,
-            {
-              backgroundColor: g.modal,
-              borderColor: theme.control,
-              shadowColor: g.shadow,
-              shadowOffset: { width: 0, height: 18 },
-              shadowOpacity: 1,
-              shadowRadius: 24,
-              elevation: 18,
-            },
-          ]}>
-          <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
-            {user?.name ?? ''}
-          </Text>
-          <Text style={[styles.email, { color: theme.muted }]} numberOfLines={1}>
-            {user?.email ?? ''}
-          </Text>
-          <MenuRow icon="shield" label="Cuenta y seguridad" onPress={() => go('/seguridad')} />
-          <MenuRow icon="sessions" label="Mis sesiones" onPress={() => go('/sesiones')} />
-          <MenuRow icon="appearance" label="Apariencia" onPress={() => go('/configuracion/apariencia')} />
-          {admin ? <MenuRow icon="admin" label="Administración" onPress={() => go('/administracion')} /> : null}
-          <PanelButton title={busy ? 'Cerrando…' : 'Cerrar sesión'} onPress={logout} disabled={busy} />
-          {error ? <Notice tone="error">{error}</Notice> : null}
+    <Modal
+      visible={accountMenuOpen}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      onRequestClose={closeAccountMenu}>
+      <View style={styles.sheetRoot}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Cerrar menú de cuenta"
+          onPress={closeAccountMenu}
+          style={[StyleSheet.absoluteFill, { backgroundColor: SCRIM }]}
+        />
+        <View pointerEvents="box-none" style={[styles.sheetFrame, { marginBottom: bottomInset }]}>
+          <View
+            accessibilityViewIsModal
+            accessibilityRole="menu"
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: g.modal,
+                borderColor: theme.control,
+                shadowColor: g.shadow,
+                maxHeight: Math.round(height - insets.top - bottomInset - 72),
+              },
+            ]}>
+            <View style={[styles.grabber, { backgroundColor: theme.control }]} />
+            <ScrollView
+              style={styles.sheetScroll}
+              contentContainerStyle={styles.sheetContent}
+              showsVerticalScrollIndicator={false}
+              bounces={false}>
+              <View style={styles.identity}>
+                <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
+                  {user?.name ?? ''}
+                </Text>
+                <Text style={[styles.email, { color: theme.muted }]} numberOfLines={2}>
+                  {user?.email ?? ''}
+                </Text>
+              </View>
+              <Divider />
+              <MenuRow icon="shield" label="Cuenta y seguridad" onPress={() => go('/seguridad')} />
+              <MenuRow icon="sessions" label="Mis sesiones" onPress={() => go('/sesiones')} />
+              <MenuRow icon="appearance" label="Apariencia" onPress={() => go('/configuracion/apariencia')} />
+              {admin ? <MenuRow icon="admin" label="Administración" onPress={() => go('/administracion')} /> : null}
+              <Divider />
+              <PanelButton title={busy ? 'Cerrando…' : 'Cerrar sesión'} onPress={logout} disabled={busy} />
+              {error ? <Notice tone="error">{error}</Notice> : null}
+            </ScrollView>
+          </View>
         </View>
       </View>
-    </View>
+    </Modal>
   );
 }
 
@@ -264,26 +272,41 @@ const styles = StyleSheet.create({
   },
   activeRail: { position: 'absolute', left: 0, top: 8, bottom: 8, width: 3 },
   itemLabel: { ...typeScale.small, textAlign: 'center' },
-  plus: {
-    width: target + space[2],
-    height: target + space[2],
-    marginTop: -space[5],
-    borderRadius: (target + space[2]) / 2,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+  sheetRoot: {
+    flex: 1,
+    justifyContent: 'flex-end',
   },
-  plusGlyph: { fontFamily: Fonts.semibold, fontSize: 28, lineHeight: 32 },
-  panelWrap: { position: 'absolute', zIndex: 30 },
-  panel: {
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: space[4],
-    gap: space[2],
-    maxHeight: '80%',
+  sheetFrame: {
+    width: '100%',
+    paddingHorizontal: space[4],
   },
-  name: { fontFamily: Fonts.semibold, fontSize: 14 },
-  email: { fontFamily: Fonts.regular, fontSize: 12, marginBottom: space[2] },
+  sheet: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderRadius: radius.panel,
+    paddingTop: space[2],
+    paddingHorizontal: space[4],
+    paddingBottom: space[4],
+    shadowOffset: { width: 0, height: 18 },
+    shadowOpacity: 1,
+    shadowRadius: 24,
+    elevation: 18,
+  },
+  grabber: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: 'center',
+    marginBottom: space[2],
+    opacity: 0.55,
+  },
+  sheetScroll: { flexShrink: 1 },
+  sheetContent: { gap: space[2] },
+  identity: { gap: space[1], paddingTop: space[1] },
+  name: { fontFamily: Fonts.semibold, fontSize: 15 },
+  email: { fontFamily: Fonts.regular, fontSize: 14, lineHeight: 20 },
   row: {
     minHeight: 44,
     flexDirection: 'row',
@@ -299,7 +322,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: space[2],
   },
   panelButtonLabel: { fontFamily: Fonts.semibold, fontSize: 15 },
 });

@@ -1,144 +1,112 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Badge, Body, Button, Eyebrow, Hint, IconButton, Notice, Panel, Screen } from '@/components/ui/kit';
+import { Body, Button, Eyebrow, IconButton, Panel, Screen } from '@/components/ui/kit';
+import { Icon } from '@/components/ui/Icon';
 import { useMobileShell } from '@/components/ui/shell-context';
 import { Fonts, space } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useTheme } from '@/hooks/use-theme';
-import { api, errorMessage, type Subject } from '@/lib/api';
 
 export default function HomeScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { status, user, identity, signOut } = useSession();
+  const { status, user } = useSession();
   const { openAccountMenu } = useMobileShell();
 
-  const [subjects, setSubjects] = useState<Subject[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [signingOut, setSigningOut] = useState(false);
-
-  /**
-   * `isActive` lets the mount effect drop a response that arrives after the
-   * screen unmounted, so a late failure never sets state on a dead component.
-   */
-  const load = useCallback(async (isActive: () => boolean = () => true) => {
-    try {
-      const data = await api.request<Subject[]>('subjects');
-      if (!isActive()) return;
-      setSubjects(data);
-      setError(null);
-    } catch (cause) {
-      if (!isActive()) return;
-      setError(errorMessage(cause));
-    }
-  }, []);
-
-  useEffect(() => {
-    if (status !== 'authenticated') return;
-    let cancelled = false;
-    // `load` only updates state after its `await`; the rule cannot see that
-    // boundary. `cancelled` prevents a late response from touching the UI.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load(() => !cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [status, load]);
-
   if (status !== 'authenticated' || !user) return <Redirect href="/login" />;
-
-  const active = subjects?.filter((subject) => !subject.archived) ?? [];
-  const archived = subjects?.filter((subject) => subject.archived) ?? [];
-
-  async function logout() {
-    setSigningOut(true);
-    setNotice(null);
-    try {
-      const result = await signOut();
-      if (!result.revoked) {
-        setNotice('Cerraste la sesión en este dispositivo, pero no pudimos confirmar la revocación en el servidor.');
-        setSigningOut(false);
-        return;
-      }
-      router.replace('/login');
-    } catch (cause) {
-      setNotice(errorMessage(cause));
-      setSigningOut(false);
-    }
-  }
 
   return (
     <Screen>
       <View style={styles.header}>
         <View style={styles.greeting}>
           <Eyebrow>Mi espacio</Eyebrow>
-          <Text style={[styles.name, { color: theme.text }]}>{user.name}</Text>
-          <Hint>{user.email}</Hint>
+          <Text style={[styles.name, { color: theme.text }]}>Hola, {user.name}.</Text>
+          <Text style={[styles.lead, { color: theme.muted }]}>
+            Todo empieza con una materia. Dale un lugar a lo que quieres aprender.
+          </Text>
         </View>
-        <View style={styles.headerActions}>
-          <Badge>{identity?.role ?? 'USER'}</Badge>
-          <IconButton name="account" label="Menú de cuenta" onPress={openAccountMenu} />
-        </View>
+        <IconButton name="account" label="Menú de cuenta" onPress={openAccountMenu} />
       </View>
 
-      {notice ? <Notice tone="info">{notice}</Notice> : null}
-      {error ? <Notice>{error}</Notice> : null}
-
       <Panel>
-        <Text style={[styles.panelTitle, { color: theme.text }]}>Materias</Text>
-        {subjects === null && !error ? (
-          <ActivityIndicator color={theme.brand} />
-        ) : (
-          <>
-            <Text style={[styles.count, { color: theme.text }]}>
-              {active.length} activa{active.length === 1 ? '' : 's'}
-              {archived.length > 0 ? ` · ${archived.length} archivada${archived.length === 1 ? '' : 's'}` : ''}
-            </Text>
-            {active.slice(0, 5).map((subject) => (
-              <View key={subject.id} style={[styles.row, { borderTopColor: theme.border }]}>
-                <Text style={[styles.rowTitle, { color: theme.text }]} numberOfLines={1}>
-                  {subject.name}
-                </Text>
-                {subject.description ? (
-                  <Text style={[styles.rowHint, { color: theme.muted }]} numberOfLines={2}>
-                    {subject.description}
-                  </Text>
-                ) : null}
-              </View>
-            ))}
-            {active.length === 0 ? (
-              <Body>Todavía no tienes materias activas. La gestión completa llega en la siguiente entrega.</Body>
-            ) : null}
-          </>
-        )}
-        <Button title="Ver mis materias" onPress={() => router.push('/materias')} />
-        <Button title="Volver a cargar" onPress={() => void load()} variant="secondary" />
+        <Eyebrow>ORGANIZA TU APRENDIZAJE</Eyebrow>
+        <Text style={[styles.heroTitle, { color: theme.text }]}>Tus materias, en un solo lugar</Text>
+        <Body>
+          Crea un espacio para cada asignatura, añade una descripción y mantén a mano lo que estás estudiando.
+        </Body>
+        <View style={styles.actions}>
+          <Button title="Ir a mis materias →" onPress={() => router.push('/materias')} />
+          <Button title="Crear materia" variant="secondary" onPress={() => router.push('/materias/nueva')} />
+        </View>
       </Panel>
 
-      <View style={styles.footer}>
-        <Button
-          title="Configuración de la API"
-          onPress={() => router.push('/configuracion')}
-          variant="secondary"
-        />
-        <Button title="Cerrar sesión" onPress={logout} variant="secondary" busy={signingOut} />
+      <Panel variant="secondary">
+        <Eyebrow>Un espacio a tu ritmo</Eyebrow>
+        <Text style={[styles.noteTitle, { color: theme.text }]}>Fuentes · Aprendizaje · Estudio</Text>
+        <Body>
+          Abre una materia para leer documentos, preparar un banco o continuar una actividad dentro de tu cuaderno.
+        </Body>
+      </Panel>
+
+      <View style={styles.toolsSection}>
+        <Text style={[styles.sectionTitle, { color: theme.text }]}>Herramientas de tu espacio</Text>
+
+        <Panel style={styles.toolCard}>
+          <View style={styles.toolHeader}>
+            <Icon name="book" color={theme.link} size={22} />
+            <Text style={[styles.toolTitle, { color: theme.text }]}>Tu cuaderno</Text>
+          </View>
+          <Body>Consulta materias activas o archivadas y encuentra tus fuentes.</Body>
+          <Pressable onPress={() => router.push('/materias')} style={styles.textLink}>
+            <Text style={[styles.textLinkText, { color: theme.link }]}>Explorar materias →</Text>
+          </Pressable>
+        </Panel>
+
+        <Panel style={styles.toolCard}>
+          <View style={styles.toolHeader}>
+            <Icon name="shield" color={theme.link} size={22} />
+            <Text style={[styles.toolTitle, { color: theme.text }]}>Tu cuenta</Text>
+          </View>
+          <Body>Revisa tu identidad, el segundo factor y tus vías de acceso.</Body>
+          <Pressable onPress={() => router.push('/seguridad')} style={styles.textLink}>
+            <Text style={[styles.textLinkText, { color: theme.link }]}>Cuenta y seguridad →</Text>
+          </Pressable>
+        </Panel>
+
+        <Panel style={styles.toolCard}>
+          <View style={styles.toolHeader}>
+            <Icon name="sessions" color={theme.link} size={22} />
+            <Text style={[styles.toolTitle, { color: theme.text }]}>Tus accesos</Text>
+          </View>
+          <Body>Consulta las sesiones registradas y cierra las que ya no necesites.</Body>
+          <Pressable onPress={() => router.push('/sesiones')} style={styles.textLink}>
+            <Text style={[styles.textLinkText, { color: theme.link }]}>Revisar sesiones →</Text>
+          </Pressable>
+        </Panel>
       </View>
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: space[3] },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: space[3],
+  },
   greeting: { gap: space[1], flexShrink: 1 },
   name: { fontFamily: Fonts.bold, fontSize: 26, lineHeight: 32 },
-  panelTitle: { fontFamily: Fonts.semibold, fontSize: 18 },
-  count: { fontFamily: Fonts.medium, fontSize: 16 },
-  row: { borderTopWidth: 1, paddingTop: space[3], gap: 2 },
-  rowTitle: { fontFamily: Fonts.semibold, fontSize: 15 },
-  rowHint: { fontFamily: Fonts.regular, fontSize: 13, lineHeight: 18 },
-  footer: { marginTop: 'auto', paddingTop: space[6], gap: space[3] },
+  lead: { fontFamily: Fonts.regular, fontSize: 15, lineHeight: 22, marginTop: space[1] },
+  heroTitle: { fontFamily: Fonts.bold, fontSize: 20, lineHeight: 26, marginVertical: space[1] },
+  actions: { gap: space[2], marginTop: space[3] },
+  noteTitle: { fontFamily: Fonts.semibold, fontSize: 16, lineHeight: 22, marginVertical: space[1] },
+  toolsSection: { gap: space[3], marginTop: space[2] },
+  sectionTitle: { fontFamily: Fonts.semibold, fontSize: 18, lineHeight: 24 },
+  toolCard: { gap: space[2] },
+  toolHeader: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
+  toolTitle: { fontFamily: Fonts.semibold, fontSize: 16, lineHeight: 22 },
+  textLink: { marginTop: space[1], alignSelf: 'flex-start' },
+  textLinkText: { fontFamily: Fonts.semibold, fontSize: 14 },
 });
