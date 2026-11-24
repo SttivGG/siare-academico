@@ -1,18 +1,17 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { Body, Button, Eyebrow, Hint, Notice, Screen, TextField } from '@/components/ui/kit';
-import { Fonts, space } from '@/constants/theme';
+import { AuthScreen, FederatedLoginDisabled, InlineText, TextLink } from '@/components/ui/auth';
+import { Button, Hint, Notice, TextField } from '@/components/ui/kit';
+import { space } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
-import { useTheme } from '@/hooks/use-theme';
 import { ApiError, errorMessage } from '@/lib/api';
 import { useEndpoint } from '@/lib/endpoint';
 
 export default function LoginScreen() {
-  const theme = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ correo?: string }>();
+  const params = useLocalSearchParams<{ correo?: string; registro?: string }>();
   const { status, signIn } = useSession();
   const { apiUrl } = useEndpoint();
 
@@ -52,25 +51,27 @@ export default function LoginScreen() {
   }
 
   return (
-    <Screen>
-      <View style={styles.brand}>
-        <View style={[styles.mark, { backgroundColor: theme.brand }]}>
-          <Text style={[styles.monogram, { color: theme.onBrand }]}>S</Text>
+    <AuthScreen
+      title="Qué bueno verte de nuevo"
+      intro="Inicia sesión para entrar a tus materias."
+      footer={
+        <View style={styles.footer}>
+          <Hint>API: {apiUrl}</Hint>
+          <Button
+            title="Configuración de la API"
+            onPress={() => router.push('/configuracion')}
+            variant="secondary"
+          />
         </View>
-        <Text style={[styles.wordmark, { color: theme.text }]}>SIARE</Text>
-      </View>
-
-      <View style={styles.intro}>
-        <Eyebrow>Acceso</Eyebrow>
-        <Text style={[styles.title, { color: theme.text }]}>Tu espacio académico</Text>
-        <Body>Inicia sesión con tu cuenta institucional para consultar tus materias y documentos.</Body>
-      </View>
-
+      }>
+      {params.registro === '1' ? (
+        <Notice tone="success">Tu cuenta está lista. Ya puedes iniciar sesión.</Notice>
+      ) : null}
       {error ? <Notice>{error}</Notice> : null}
 
       <View style={styles.form}>
         <TextField
-          label="Correo"
+          label="Correo electrónico"
           value={email}
           onChangeText={setEmail}
           error={fields.email}
@@ -80,9 +81,11 @@ export default function LoginScreen() {
           textContentType="emailAddress"
           placeholder="nombre@correo.com"
           editable={!busy}
+          maxLength={254}
         />
         <TextField
           label="Contraseña"
+          hint="Usa la contraseña de tu cuenta SIARE."
           value={password}
           onChangeText={setPassword}
           error={fields.password}
@@ -91,41 +94,30 @@ export default function LoginScreen() {
           textContentType="password"
           placeholder="Tu contraseña"
           editable={!busy}
+          maxLength={2048}
           onSubmitEditing={submit}
           returnKeyType="go"
         />
-        <Button title="Iniciar sesión" onPress={submit} busy={busy} />
-      </View>
-
-      <Hint>
-        Las cuentas con doble factor piden un código adicional antes de abrir tu espacio.
-      </Hint>
-
-      <View style={styles.signup}>
-        <Body>¿Todavía no tenés cuenta?</Body>
-        <Button title="Crear cuenta" onPress={() => router.push('/registro')} variant="secondary" />
-      </View>
-
-      <View style={styles.footer}>
-        <Hint>API: {apiUrl}</Hint>
         <Button
-          title="Configuración de la API"
-          onPress={() => router.push('/configuracion')}
-          variant="secondary"
+          title="Iniciar sesión"
+          busyLabel="Un momento…"
+          onPress={submit}
+          busy={busy}
         />
+        <InlineText
+          prompt="¿Es tu primera visita?"
+          link="Crea tu cuenta"
+          onPress={() => router.push('/registro')}
+        />
+        <TextLink label="Olvidé mi contraseña" onPress={() => router.push('/recuperar')} />
       </View>
-    </Screen>
+
+      <FederatedLoginDisabled />
+    </AuthScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  brand: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  mark: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  monogram: { fontFamily: Fonts.bold, fontSize: 24 },
-  wordmark: { fontFamily: Fonts.bold, fontSize: 20, letterSpacing: 0.5 },
-  intro: { gap: space[2] },
-  title: { fontFamily: Fonts.bold, fontSize: 30, lineHeight: 36 },
-  form: { gap: space[4], marginTop: space[2] },
-  signup: { gap: space[2], marginTop: space[5] },
-  footer: { marginTop: 'auto', paddingTop: space[6], gap: space[3] },
+  form: { gap: space[4] },
+  footer: { gap: space[3] },
 });

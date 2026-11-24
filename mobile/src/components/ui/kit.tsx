@@ -292,12 +292,14 @@ export function Button({
   onPress,
   variant = 'primary',
   busy = false,
+  busyLabel,
   disabled = false,
 }: {
   title: string;
   onPress: () => void;
   variant?: ButtonVariant;
   busy?: boolean;
+  busyLabel?: string;
   disabled?: boolean;
 }) {
   const theme = useTheme();
@@ -339,7 +341,12 @@ export function Button({
             />
           ) : null}
           {busy ? (
-            <ActivityIndicator color={palette.text} />
+            <View style={styles.buttonContent}>
+              <ActivityIndicator color={palette.text} />
+              {busyLabel ? (
+                <Text style={[styles.buttonLabel, { color: palette.text }]}>{busyLabel}</Text>
+              ) : null}
+            </View>
           ) : (
             <Text style={[styles.buttonLabel, { color: palette.text }]}>{title}</Text>
           )}
@@ -351,9 +358,10 @@ export function Button({
 
 export function TextField({
   label,
+  hint,
   error,
   ...input
-}: TextInputProps & { label: string; error?: string }) {
+}: TextInputProps & { label: string; hint?: string; error?: string }) {
   const theme = useTheme();
   const scheme = useColorScheme();
   const g = glass[scheme === 'dark' ? 'dark' : 'light'];
@@ -361,6 +369,7 @@ export function TextField({
   return (
     <View style={styles.field}>
       <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+      {hint ? <Text style={[styles.fieldHint, { color: theme.muted }]}>{hint}</Text> : null}
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={theme.faint}
@@ -461,9 +470,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   buttonLabel: { fontFamily: Fonts.semibold, fontSize: 15, lineHeight: 22 },
+  buttonContent: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   pressedRing: { borderWidth: 2, borderRadius: radius.control },
   field: { gap: space[2] },
   label: { fontFamily: Fonts.semibold, fontSize: 15 },
+  fieldHint: { fontFamily: Fonts.regular, fontSize: 14, lineHeight: 20 },
   input: {
     minHeight: 46,
     borderRadius: radius.control,

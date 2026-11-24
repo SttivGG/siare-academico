@@ -13,7 +13,7 @@ import { space } from '@/constants/theme';
 /** 8px top + 46px item + 8px bottom: `navigation.module.css:1,10` + `tokens.css:43-44`. */
 export const bottomNavContentHeight = space[2] * 2 + 46;
 
-const AUTH_ROUTES = ['/', '/login', '/registro', '/mfa'];
+const AUTH_ROUTES = ['/', '/login', '/registro', '/mfa', '/recuperar'];
 
 function isAuthRoute(pathname: string): boolean {
   return AUTH_ROUTES.some((route) =>

@@ -311,9 +311,10 @@ Rutas técnicas Next, no pantallas: `/api/health` (`frontend/src/app/api/health/
 | Ruta móvil | Declaración | Textos / estados | Endpoints |
 |---|---|---|---|
 | `/` | `mobile/src/app/index.tsx:12` | Spinner de arranque (`:16-23`); redirige a `/inicio` o `/login` (`:26`) | Ninguno directo; usa `useSession()` |
-| `/login` | `mobile/src/app/login.tsx:12` | `Acceso`, `Tu espacio académico`, intro (`:64-66`); campos `Correo` (`:73`) y `Contraseña` (`:85`); `Iniciar sesión` (`:97`); `Crear cuenta` (`:106`); `Configuración de la API` (`:112`) | `POST /auth/login` vía `signIn` (`mobile/src/features/auth/session.tsx:127`) |
-| `/mfa` | `mobile/src/app/mfa.tsx:21` | Modos `verify`/`enroll`/`recover` (`:11,27`); `Guarda tus códigos` (`:39`); secreto manual (`:124-132`); `Generar secreto` (`:137`), `Continuar` (`:158`), `Usar código de recuperación` (`:164`) | `POST /auth/mfa/verify` (`session.tsx:154`), `/enroll` (`:178`), `/confirm` (`:188`), `/recover` (`:207`) |
-| `/registro` | `mobile/src/app/registro.tsx:12` | `Cuenta nueva`, `Crear cuenta` (`:57-58`); `Nombre`, `Correo`, `Contraseña`, `Crear cuenta`, `Ya tengo cuenta` (`:66-110`) | `POST /auth/register` (`:36`) |
+| `/login` | `mobile/src/app/login.tsx:55` | `Qué bueno verte de nuevo`, `Inicia sesión para entrar a tus materias.` (`:55-56`); `Correo electrónico` (`:74`), hint (`:88`), `Iniciar sesión`/`Un momento…` (`:103`), `Crea tu cuenta` y `Olvidé mi contraseña` (`:109,113`); `Configuración de la API` (`:59-64`) | `POST /auth/login` vía `signIn` (`mobile/src/features/auth/session.tsx:127`) |
+| `/mfa` | `mobile/src/app/mfa.tsx:124` | Modos `verify`/`enroll`/`recover` (`:12,27`); `Guarda tus códigos de recuperación` (`:41`); clave manual (`:139`); `Configurar aplicación autenticadora`, `Confirmar y activar MFA` (`:155,177`), `Verificar segundo factor` (`:215`) | `POST /auth/mfa/verify` (`session.tsx:154`), `/enroll` (`:178`), `/confirm` (`:188`), `/recover` (`:207`) |
+| `/registro` | `mobile/src/app/registro.tsx:58` | `Crea tu cuenta`, `Tres datos para comenzar tu espacio de aprendizaje.` (`:58`); `Nombre`, `Correo electrónico`, `Contraseña`, hint, `Crear cuenta`, `Inicia sesión` (`:66-110`) | `POST /auth/register` (`:36`) |
+| `/recuperar` | `mobile/src/app/recuperar.tsx:52` | `Recuperar contraseña`, `Correo electrónico`, `Solicitar recuperación`, `Un momento…`, `Volver a iniciar sesión` (`:52-75`) | `POST /auth/password-reset/request` (`:28-34`) |
 | `/inicio` | `mobile/src/app/inicio.tsx:11` | `Mi espacio`, nombre y email (`:75-77`), rol (`:79`); panel `Materias` con contadores (`:86-94`), lista de hasta 5 (`:95-106`); `Ver mis materias` (`:112`), `Volver a cargar` (`:113`), `Cerrar sesión` (`:122`) | `GET /subjects` (`:27`); perfil e identidad en `session.tsx:64-65` |
 | `/configuracion` | `mobile/src/app/configuracion.tsx:15` | `Configuración`, `Servidor de la API` (`:83-85`); URL en uso y origen (`:91-92`); `URL de la API` (`:100`), `Guardar y usar` (`:128`), `Usar la URL de la APK` (`:129`) | Ninguno: guardado local del endpoint |
 | `/materias` | `mobile/src/app/materias/index.tsx:14` | `Materias`, `Organiza tus documentos por curso` (`:49`); filtros `Activas` / `Archivadas` (`:53-60`); `Cargando materias…` (`:67`); `Nueva materia` (`:92`), `Actualizar` (`:93`) | `GET /subjects` (`mobile/src/features/subjects/api.ts:8`) |
@@ -428,6 +429,40 @@ normal (`globals.css:6,24-28`). No se ajustó el token: el texto largo debe ir d
 `Panel`/`glass-reading` en las fases de pantallas, igual que `.academic-reading`
 (`globals.css:10`).
 
+### Fase 2 aplicada — autenticación
+
+- `AuthScreen` reproduce la tarjeta del web (eyebrow `SIARE Académico`, título, intro y pie
+  `Un espacio para aprender, a tu ritmo.`) sobre el mismo `Panel` de la Fase 1:
+  `mobile/src/components/ui/auth.tsx:21-50`; fuente `frontend/src/components/layout/auth-shell.tsx:8`,
+  `frontend/src/components/layout/shells.module.css:67-68`.
+- `/login` usa los textos del web: `Qué bueno verte de nuevo`, `Inicia sesión para entrar a tus
+  materias.`, `Correo electrónico`, hint de contraseña, `Iniciar sesión`, `¿Es tu primera visita?`,
+  `Crea tu cuenta` y `Olvidé mi contraseña` (`mobile/src/app/login.tsx:55-56,74,88,103,109-113`;
+  `frontend/src/app/login/page.tsx:11`, `frontend/src/components/auth-form.tsx:39-43`). El aviso
+  posterior al registro usa el texto del query `registro=1` (`login.tsx:67-69`;
+  `frontend/src/app/login/page.tsx:12`).
+- El estado ocupado conserva el texto web `Un momento…` en vez de reemplazarlo por un spinner:
+  `mobile/src/components/ui/kit.tsx:295-302,344-349`; `frontend/src/components/auth-form.tsx:41`.
+- `/registro` usa `Crea tu cuenta`, `Tres datos para comenzar tu espacio de aprendizaje.`, hint
+  literal de 15 a 1024 caracteres y `¿Ya tienes una cuenta? / Inicia sesión`
+  (`mobile/src/app/registro.tsx:58,74,88,103,107-111`; `frontend/src/app/registro/page.tsx:9`,
+  `frontend/src/components/auth-form.tsx:38-42`). El aviso de vinculación del web queda en
+  `registro.tsx:115-117` (`frontend/src/app/registro/page.tsx:10`).
+- `/recuperar` es pantalla normal: solicita `POST /auth/password-reset/request` con
+  `auth: false` y muestra el `message` del servidor (`mobile/src/app/recuperar.tsx:27-45,52-74`;
+  `docs/openapi.json:2104`, `frontend/src/components/password-recovery-form.tsx:29,41`). La
+  confirmación con token del hash no se simula en nativo (`PARIDAD_WEB.md` Parte 4.1).
+- `/mfa` alinea los textos de enrolamiento, confirmación y verificación del web, incluidos
+  `Clave de configuración (solo se muestra ahora)`, `Código de tu nueva aplicación`,
+  `Confirmar y activar MFA`, `Código de tu aplicación autenticadora`, `Verificar segundo factor`,
+  `Usar un código de recuperación`, `Guarda tus códigos de recuperación` y
+  `Ya guardé los códigos · continuar` (`mobile/src/app/mfa.tsx:41-58,139,163,177,215`;
+  `frontend/src/components/mfa-panel.tsx:22-25,89-99`). No se dibuja QR: se muestra la clave manual
+  que el propio web ofrece (`mfa-panel.tsx:22,24`).
+- Google/GitLab se muestran con las etiquetas del web, deshabilitadas y con `En desarrollo`, sin
+  acción: `mobile/src/components/ui/auth.tsx:57-68`; `frontend/src/components/federated-login.tsx:37-42`;
+  decisión en `docs/CONTRATO_API_MOBILE.md:19,136`.
+
 ## 3.4 Botones SIARE: valores web que deben conservarse
 
 | Variante | Fondo | Texto | Borde | Evidencia |
@@ -492,10 +527,10 @@ incompleto o con estructura distinta; **No** = no existe en ese lado; **Solo loc
 | Web | Móvil | Estado | Diferencia concreta con evidencia |
 |---|---|---|---|
 | `/` landing (`app/page.tsx:11`) | Sin equivalente; `/` es portal de arranque (`mobile/src/app/index.tsx:12`) | **No** | Web tiene logo, pasos y health (`page.tsx:19,31-37`); móvil solo spinner y redirect (`index.tsx:16-26`) |
-| `/login` | `/login` (`mobile/src/app/login.tsx:12`) | **Parcial** | Web: `Qué bueno verte de nuevo` + hint de contraseña + `Olvidé mi contraseña` + federado (`login/page.tsx:11`, `auth-form.tsx:39-43`, `federated-login.tsx:17`); móvil: `Tu espacio académico`, `Correo`, link a `/registro` y configuración de API (`login.tsx:64-115`). Falta recuperación; el federado se muestra deshabilitado con etiqueta `En desarrollo` (`docs/CONTRATO_API_MOBILE.md:19,136`) |
-| `/login/mfa` | `/mfa` (`mobile/src/app/mfa.tsx:21`) | **Parcial** | Web muestra QR en canvas (`mfa-panel.tsx:19,23`); móvil muestra secreto manual (`mfa.tsx:124-132`). Web gestiona desactivar/regenerar desde `/seguridad` (`mfa-panel.tsx:105-110`); móvil no |
-| `/registro` | `/registro` (`mobile/src/app/registro.tsx:12`) | **Parcial** | Mismo `POST /auth/register`; textos propios difieren (`registro/page.tsx:9-10` vs `mobile/registro.tsx:57-59`); federado deshabilitado con etiqueta `En desarrollo` |
-| `/recuperar`, `/recuperar/confirmar` | No | **No (ruta aún no creada)** | Web `password-recovery-form.tsx:29,37-44`. La solicitud `POST /auth/password-reset/request` es funcional en móvil (`openapi.json:2104`); la confirmación depende del enlace web con token en el hash (`:20`) y del enlace nativo pendiente (`CONTRATO_API_MOBILE.md:80`) |
+| `/login` | `/login` (`mobile/src/app/login.tsx:55-56`) | **Parcial** | Web y móvil comparten título, intro, `Correo electrónico`, hint, `Iniciar sesión`, `Crea tu cuenta` y `Olvidé mi contraseña` (`login/page.tsx:11`, `auth-form.tsx:39-43`; `mobile/login.tsx:74,88,103,109-113`). Sigue siendo móvil-only la configuración de API (`login.tsx:59-64`) y el federado queda deshabilitado con `En desarrollo` (`docs/CONTRATO_API_MOBILE.md:19,136`) |
+| `/login/mfa` | `/mfa` (`mobile/src/app/mfa.tsx:124`) | **Parcial** | Web muestra QR en canvas (`mfa-panel.tsx:19,23`); móvil muestra la clave manual del mismo panel (`mfa.tsx:139`, `mfa-panel.tsx:24`). Los textos de verificación, enrolamiento y códigos coinciden (`mfa.tsx:41-58,163,177,215`; `mfa-panel.tsx:89-99`). La gestión posterior sigue en `/seguridad` (`mfa-panel.tsx:105-110`) |
+| `/registro` | `/registro` (`mobile/src/app/registro.tsx:58`) | **Parcial** | Mismo `POST /auth/register` y mismos textos de título, intro, campos, hint y enlace (`registro/page.tsx:9-10`, `auth-form.tsx:38-42`; `mobile/registro.tsx:58,74,88,103,107-111`); federado deshabilitado con etiqueta `En desarrollo` |
+| `/recuperar`, `/recuperar/confirmar` | `/recuperar` (`mobile/src/app/recuperar.tsx:52`) | **Parcial** | La solicitud usa `POST /auth/password-reset/request` y el texto del web (`mobile/recuperar.tsx:27-45,58-74`; `password-recovery-form.tsx:29,41`; `openapi.json:2104`). La confirmación sigue ligada al enlace web con token en el hash (`password-recovery-form.tsx:20`) y al enlace nativo pendiente (`CONTRATO_API_MOBILE.md:80`); no se simula |
 | `/sesion/renovar` | No (refresh implícito) | **Parcial** | Web pantalla explícita (`session-renewal.tsx:16-22`); móvil renueva en cliente (`mobile/src/lib/api/client.ts:213`) sin UI |
 | `/inicio` | `/inicio` (`mobile/src/app/inicio.tsx:11`) | **Parcial** | Web: 3 tarjetas estáticas + acciones (`inicio/page.tsx:10-12`); móvil: lista real de hasta 5 materias (`mobile/inicio.tsx:95-106`). Móvil tiene más datos; web tiene más copy |
 | `/materias` | `/materias` (`mobile/src/app/materias/index.tsx:14`) | **Parcial** | Web: búsqueda, 3 filtros, grilla, estados vacíos (`subjects-list.tsx:27-38`); móvil: 2 filtros, sin búsqueda, lista (`mobile/materias/index.tsx:51-89`) |
@@ -517,9 +552,9 @@ incompleto o con estructura distinta; **No** = no existe en ese lado; **Solo loc
 1. **Fase 1 — sistema visual base**: corregir los valores de la Parte 3.2, incorporar escena/cristal/pasteles
    de la Parte 3.3 sin blur y alinear botones con la Parte 3.4. El fondo usa `expo-linear-gradient`
    con los valores resueltos del perfil por defecto y `locations` `0.03 / 0.48 / 1`.
-2. **Autenticación**: traer textos/estados de `/login`, `/registro` y `/login/mfa` sin tocar
-   `session.tsx`, `SecureStore` ni el cliente HTTP. Login federado deshabilitado y etiquetado
-   `En desarrollo`, sin acción.
+2. **Autenticación — aplicada**: textos/estados de `/login`, `/registro` y `/login/mfa` traídos sin
+   tocar `session.tsx`, `SecureStore` ni el cliente HTTP. Login federado deshabilitado y etiquetado
+   `En desarrollo`, sin acción. `/recuperar` agregado solo para la solicitud.
 3. **Inicio y navegación**: decidir si el `/inicio` web estático se replica como **En desarrollo** o se
    conserva el panel de materias real; no inventar datos.
 4. **Materias**: búsqueda/filtros de `subjects-list.tsx:27-38` y estados de `subject-documents.tsx:11`.
