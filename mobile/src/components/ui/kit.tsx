@@ -55,7 +55,15 @@ export function SceneBackground() {
   );
 }
 
-export function Screen({ children, scroll = true }: { children: ReactNode; scroll?: boolean }) {
+export function Screen({
+  children,
+  scroll = true,
+  scrollEnabled = true,
+}: {
+  children: ReactNode;
+  scroll?: boolean;
+  scrollEnabled?: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const { hasBottomNav } = useMobileShell();
   const padding: ViewStyle = {
@@ -70,6 +78,7 @@ export function Screen({ children, scroll = true }: { children: ReactNode; scrol
 
   return (
     <ScrollView
+      scrollEnabled={scrollEnabled}
       style={styles.screen}
       contentContainerStyle={[{ flexGrow: 1, gap: space[4] }, padding]}
       keyboardShouldPersistTaps="handled">

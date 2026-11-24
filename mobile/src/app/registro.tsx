@@ -55,7 +55,10 @@ export default function RegisterScreen() {
   }
 
   return (
-    <AuthScreen title="Crea tu cuenta" intro="Tres datos para comenzar tu espacio de aprendizaje.">
+    <AuthScreen
+      fixed
+      title="Crea tu cuenta"
+      intro="Tres datos para comenzar tu espacio de aprendizaje.">
       {error ? <Notice>{error}</Notice> : null}
 
       <View style={styles.form}>
@@ -120,5 +123,5 @@ export default function RegisterScreen() {
 }
 
 const styles = StyleSheet.create({
-  form: { gap: space[4] },
+  form: { gap: space[3] },
 });

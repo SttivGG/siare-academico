@@ -3,17 +3,15 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthScreen, FederatedLoginDisabled, InlineText, TextLink } from '@/components/ui/auth';
-import { Button, Hint, Notice, TextField } from '@/components/ui/kit';
+import { Button, IconButton, Notice, TextField } from '@/components/ui/kit';
 import { space } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { ApiError, errorMessage } from '@/lib/api';
-import { useEndpoint } from '@/lib/endpoint';
 
 export default function LoginScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ correo?: string; registro?: string }>();
   const { status, signIn } = useSession();
-  const { apiUrl } = useEndpoint();
 
   const [email, setEmail] = useState(typeof params.correo === 'string' ? params.correo : '');
   const [password, setPassword] = useState('');
@@ -52,17 +50,15 @@ export default function LoginScreen() {
 
   return (
     <AuthScreen
+      fixed
       title="Qué bueno verte de nuevo"
       intro="Inicia sesión para entrar a tus materias."
-      footer={
-        <View style={styles.footer}>
-          <Hint>API: {apiUrl}</Hint>
-          <Button
-            title="Configuración de la API"
-            onPress={() => router.push('/configuracion')}
-            variant="secondary"
-          />
-        </View>
+      action={
+        <IconButton
+          name="admin"
+          label="Configuración de la API"
+          onPress={() => router.push('/configuracion')}
+        />
       }>
       {params.registro === '1' ? (
         <Notice tone="success">Tu cuenta está lista. Ya puedes iniciar sesión.</Notice>
@@ -118,6 +114,5 @@ export default function LoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  form: { gap: space[4] },
-  footer: { gap: space[3] },
+  form: { gap: space[3] },
 });

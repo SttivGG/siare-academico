@@ -433,10 +433,19 @@ normal (`globals.css:6,24-28`). No se ajustó el token: el texto largo debe ir d
 
 ### Fase 2 aplicada — autenticación
 
-- `AuthScreen` reproduce la tarjeta del web (eyebrow `SIARE Académico`, título, intro y pie
-  `Un espacio para aprender, a tu ritmo.`) sobre el mismo `Panel` de la Fase 1:
-  `mobile/src/components/ui/auth.tsx:21-50`; fuente `frontend/src/components/layout/auth-shell.tsx:8`,
-  `frontend/src/components/layout/shells.module.css:67-68`.
+- `AuthScreen` reproduce la tarjeta del web (eyebrow `SIARE Académico`, título e intro) sobre el
+  mismo `Panel` de la Fase 1: `mobile/src/components/ui/auth.tsx:64-87`; fuente
+  `frontend/src/components/layout/auth-shell.tsx:8`,
+  `frontend/src/components/layout/shells.module.css:67-68`. En `/login` y `/registro` se usa
+  `fixed`: sin scroll en reposo, `KeyboardAvoidingView behavior="padding"` y scroll sólo si la
+  altura es < 780, `fontScale > 1.1` o el teclado está visible
+  (`auth.tsx:49,56,64-73`; `mobile/src/components/ui/kit.tsx:58-82`). Guía verificada:
+  `https://docs.expo.dev/guides/keyboard-handling.md`; `useWindowDimensions` en RN 0.88
+  (`mobile/package.json:29`). Por pedido del usuario se omiten en `fixed` el bloque de marca y el
+  pie `Un espacio para aprender, a tu ritmo.` para que el formulario entre sin scroll; el pie
+  sigue en `/recuperar` y `/mfa`. La configuración de API de `/login` queda detrás de un
+  `IconButton` con `accessibilityLabel` `Configuración de la API` (`mobile/src/app/login.tsx:54-61`);
+  la URL vigente se muestra en `/configuracion` (`mobile/src/app/configuracion.tsx:91`).
 - `/login` usa los textos del web: `Qué bueno verte de nuevo`, `Inicia sesión para entrar a tus
   materias.`, `Correo electrónico`, hint de contraseña, `Iniciar sesión`, `¿Es tu primera visita?`,
   `Crea tu cuenta` y `Olvidé mi contraseña` (`mobile/src/app/login.tsx:55-56,74,88,103,109-113`;
@@ -461,9 +470,12 @@ normal (`globals.css:6,24-28`). No se ajustó el token: el texto largo debe ir d
   `Ya guardé los códigos · continuar` (`mobile/src/app/mfa.tsx:41-58,139,163,177,215`;
   `frontend/src/components/mfa-panel.tsx:22-25,89-99`). No se dibuja QR: se muestra la clave manual
   que el propio web ofrece (`mfa-panel.tsx:22,24`).
-- Google/GitLab se muestran con las etiquetas del web, deshabilitadas y con `En desarrollo`, sin
-  acción: `mobile/src/components/ui/auth.tsx:57-68`; `frontend/src/components/federated-login.tsx:37-42`;
-  decisión en `docs/CONTRATO_API_MOBILE.md:19,136`.
+- Google/GitLab se muestran con las etiquetas literales del web (`Continuar con Google`,
+  `Continuar con GitLab`), sin acción y con `En desarrollo`. Para que `/login` y `/registro` no
+  scrolleen, los dos botones deshabilitados se compactaron en una sola línea de texto; antes eran
+  dos `Button` con un `Hint` cada uno: `mobile/src/components/ui/auth.tsx:93-102`;
+  `frontend/src/components/federated-login.tsx:37-42`; decisión en
+  `docs/CONTRATO_API_MOBILE.md:19,136`.
 
 ## 3.4 Botones SIARE: valores web que deben conservarse
 
