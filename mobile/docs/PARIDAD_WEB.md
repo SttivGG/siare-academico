@@ -183,7 +183,11 @@ Rutas técnicas Next, no pantallas: `/api/health` (`frontend/src/app/api/health/
   panel de cuenta solo para `ADMIN`/`SUPERADMIN`
   (`mobile/src/components/ui/navigation.tsx:133,205`); el web filtra por el mismo rol
   (`frontend/src/components/student-nav.tsx:23`). La barra es estructura nueva: el web usa rail
-  lateral (`frontend/src/components/layout/navigation.module.css:1`).
+  lateral (`frontend/src/components/layout/navigation.module.css:1`). Su superficie usa
+  `--glass-reading` (`mobile/src/constants/theme.ts:34,45`: light `rgba(250,251,252,.91)`, dark
+  `rgba(18,21,25,.91)`) en lugar de `--glass-navigation` (`.56`, `theme.ts:32,43`): sin
+  `backdrop-filter` en nativo, el contenido que pasa por debajo al scrollear se leía
+  (`mobile/src/components/ui/navigation.tsx:76`). No cambiaron destinos, etiquetas ni estados.
 - Diálogo de trabajo sin confirmar:
   `Hay trabajo sin confirmar. Puedes seguir trabajando o salir…` y botones
   (`frontend/src/components/academic-provider.tsx:46`).

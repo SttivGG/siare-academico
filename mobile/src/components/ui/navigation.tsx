@@ -73,7 +73,9 @@ function BottomNav() {
           bottom: Math.max(insets.bottom, 12),
           left: space[3],
           right: space[3],
-          backgroundColor: g.navigation,
+          // Web uses --glass-navigation (.56) with backdrop-filter; native has no blur,
+          // so --glass-reading (.91) keeps scrolling content from showing through.
+          backgroundColor: g.reading,
           borderColor: theme.border,
           shadowColor: g.shadow,
           shadowOffset: { width: 0, height: 18 },
