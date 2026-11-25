@@ -17,7 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Fonts, glass, radius, space, typeScale } from '@/constants/theme';
+import { Fonts, glass, navigationSurface, radius, space, typeScale } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -63,6 +63,7 @@ function BottomNav() {
   const theme = useTheme();
   const scheme = useColorScheme();
   const g = glass[scheme === 'dark' ? 'dark' : 'light'];
+  const surface = navigationSurface[scheme === 'dark' ? 'dark' : 'light'];
   const insets = useSafeAreaInsets();
 
   return (
@@ -73,9 +74,9 @@ function BottomNav() {
           bottom: Math.max(insets.bottom, 12),
           left: space[3],
           right: space[3],
-          // Web uses --glass-navigation (.56) with backdrop-filter; native has no blur,
-          // so --glass-reading (.91) keeps scrolling content from showing through.
-          backgroundColor: g.reading,
+          // Web uses --glass-navigation (.56) + backdrop-filter; native has neither.
+          // This opaque derivation of existing tokens hides scrolled content.
+          backgroundColor: surface,
           borderColor: theme.border,
           shadowColor: g.shadow,
           shadowOffset: { width: 0, height: 18 },

@@ -50,6 +50,19 @@ export const glass = {
   },
 } as const;
 
+/**
+ * Opaque bottom-bar surface. Web can rely on `backdrop-filter` over
+ * `--glass-navigation`; native cannot. These are named derivations of existing
+ * tokens, not new palette colors:
+ *   light = palette.light.border `rgba(32,34,38,.23)` over canvas `#f0f1f2` = `#c0c1c3`
+ *   dark  = glass.dark.navigation `rgba(10,13,17,.56)` over canvas `#15181c` = `#0f1216`
+ * Alpha 1 keeps scrolled content from showing through.
+ */
+export const navigationSurface = {
+  light: '#c0c1c3',
+  dark: '#0f1216',
+} as const;
+
 /** `tokens.css:29-32,85-88`. */
 export const pastel = {
   light: {
