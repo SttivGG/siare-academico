@@ -88,14 +88,43 @@ const upstream = createServer(async (req, res) => {
       if(parts.length===2){if(req.method==='PATCH'){Object.assign(subject,body);subject.version++;}return reply(200,subject);}
       if(parts[2]==='archive'){subject.archived=true;subject.version++;return reply(200,subject);}
       if (parts[2] === 'progress') {
-        if (url.searchParams.toString() !== 'limit=19') return failure(400, 'Filtro de progreso inesperado.');
-        return reply(200, { status: 'NO_DATA', items: [], nextCursor: null, asOf: now() });
+        const limit = Number(url.searchParams.get('limit'));
+        const cursor = url.searchParams.get('cursor');
+        if (![10, 19].includes(limit) || url.searchParams.size !== (cursor ? 2 : 1)) return failure(400, 'Filtro de progreso inesperado.');
+        const progress = new Map();
+        for (const attempt of new Set(attempts.values())) {
+          if (attempt.studentId !== user.id || attempt.subjectId !== subject.id) continue;
+          const previous = progress.get(attempt.activityId);
+          progress.set(attempt.activityId, {
+            activityId: attempt.activityId, attemptCount: (previous?.attemptCount ?? 0) + 1,
+            bestScore: Math.max(previous?.bestScore ?? 0, attempt.score), lastScore: attempt.score,
+            lastAttemptAt: attempt.occurredAt,
+          });
+        }
+        const scope = `${user.id}.${subject.id}.`, sorted = [...progress.keys()].sort();
+        const after = cursor ? Buffer.from(cursor, 'base64url').toString() : scope;
+        if (!after.startsWith(scope)) return failure(400, 'Cursor de otra materia.');
+        const remaining = sorted.filter(id => id > after.slice(scope.length));
+        const items = remaining.slice(0, limit).map(id => progress.get(id));
+        const nextCursor = remaining.length > limit ? Buffer.from(scope + remaining[limit - 1]).toString('base64url') : null;
+        return reply(200, { status: progress.size ? 'AVAILABLE' : 'NO_DATA', items, nextCursor, asOf: now() });
       }
       if (parts[2] === 'indicators') {
         const from = url.searchParams.get('from'), to = url.searchParams.get('to');
         if (!from || !to || url.searchParams.size !== 2) return failure(400, 'Intervalo inesperado.');
-        if (from === '2026-11-02T00:00:00Z') return failure(503, 'Servicio temporalmente no disponible.', 'SERVICE_UNAVAILABLE');
-        return reply(200, { status: 'PENDING_INGESTION', from, to, indicators: null });
+        if (Date.parse(from) === Date.UTC(2026, 10, 2)) return failure(503, 'Servicio temporalmente no disponible.', 'SERVICE_UNAVAILABLE');
+        if (Date.parse(from) === Date.UTC(2026, 10, 1) && Date.parse(to) > Date.UTC(2026, 10, 1)) {
+          return reply(200, { status: 'PENDING_INGESTION', from, to, indicators: null });
+        }
+        const inPeriod = [...new Set(attempts.values())].filter(attempt => {
+          const timestamp = Date.parse(attempt.occurredAt);
+          return attempt.studentId === user.id && attempt.subjectId === subject.id && timestamp >= Date.parse(from) && timestamp < Date.parse(to);
+        });
+        if (!inPeriod.length) return reply(200, { status: 'NO_DATA', from, to, indicators: null });
+        return reply(200, { status: 'AVAILABLE', from, to, indicators: {
+          attemptCount: inPeriod.length, averageScore: inPeriod.reduce((sum, attempt) => sum + attempt.score, 0) / inPeriod.length,
+          totalDurationMs: inPeriod.reduce((sum, attempt) => sum + attempt.durationMs, 0), asOf: now(), ingestionLagMs: 0,
+        } });
       }
       if(parts[2]==='documents'){
         if(req.method==='POST'){
