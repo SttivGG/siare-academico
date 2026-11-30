@@ -30,27 +30,30 @@ condicionalmente la reserva perdedora. Si hay incertidumbre sobre una
 escritura, Express devuelve 503 y el llamante debe mantener el mismo evento
 y clave al reintentar.
 
-El acuse contiene `analyticsStatus: PENDING`. El envío HTTP desde Spring se incorpora mediante la integración del equipo. Express queda en la red interna de Compose.
+El acuse contiene `analyticsStatus: PENDING`. Spring conserva cada evento en su outbox y confirma la entrega solo después de validar el acuse de Express. Express queda en la red interna de Compose.
 
-## Prueba en la instalación local
+## Configuración oficial y ensayo aislado
 
-Desde la raíz, con Cassandra y la instalación SIARE en funcionamiento:
-
-```powershell
-Get-Content services/progress-api/cassandra/001-attempts.cql -Raw |
-    docker exec -i siare-academico-cassandra-1 cqlsh
-```
-
-En esta instalación se provisionaron `.cache/progress-local.env`, con la
-credencial de servicio, y `.cache/progress-local.compose.yml`, que inyecta
-ese archivo exclusivamente en Express. Ambos están ignorados por Git.
-Para recrear Express con esa configuración, ejecuta la construcción y el
-arranque selectivo:
+Los archivos Compose oficiales pasan a Spring y Express el mismo
+`PROGRESS_SERVICE_TOKEN`. Express usa `redis://redis:6379`, la credencial
+`REDIS_PASSWORD` de la instancia y un TTL inicial de 60 segundos. El
+inicializador de una instancia nueva genera el token. Para una instancia
+existente, `Initialize-SiareProgress.ps1 -EnvPath <archivo>` conserva sus
+asignaciones y añade las variables de progreso ausentes. Ejecuta la
+preparación de esquema y la configuración en la copia aislada antes de
+planear la activación habitual.
 
 ```powershell
-docker compose -f compose.datos.yml -f compose.apps.yml --env-file .env build progress-api
-docker compose -f compose.datos.yml -f compose.apps.yml -f .cache/progress-local.compose.yml --env-file .env up -d --no-deps --no-build --wait progress-api
+./scripts/Initialize-SiareProgressSchema.ps1 -EnvPath <env-privado-del-proyecto-aislado>
 ```
+
+El comando anterior lista los cambios y verifica la identidad de los
+contenedores y los volúmenes de destino. `-Apply` aplica los esquemas
+aditivos en ese proyecto. Mantén `PROGRESS_DELIVERY_ENABLED=false` hasta
+validar que Express puede registrar intentos y consultar ambas vistas.
+La prueba Java–Express usa las rutas reales y almacenes en memoria.
+Después de `npm.cmd test`, ejecútala desde `services/core-api/siare-core`
+con `mvn.cmd "-Dsiare.test.progress-express=true" "-Dtest=ProgressExpressIntegrationTests" test`.
 
 La suite normal usa `npm.cmd ci` y `npm.cmd test` dentro del módulo. El
 ensayo de integración usa eventos sintéticos con un identificador único

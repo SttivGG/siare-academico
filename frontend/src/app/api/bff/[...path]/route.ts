@@ -1,6 +1,7 @@
 import { appOrigin } from "../../../../lib/public-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { activityRoute, activityQuery, bodyLimit } from "../../../../lib/activity-policy";
+import { progressResource, progressQuery } from "../../../../lib/progress-policy";
 import { cookieSettings, isAllowedMutation, isAllowedRoute } from "../../../../lib/session-policy";
 import { secureCookie, sessionName, refreshName, challengeName } from "../../../../lib/server-session";
 
@@ -15,9 +16,10 @@ function failure(status: number, code: string, message: string) {
 
 async function handle(request: NextRequest, context: Context) {
   const path = (await context.params).path.join("/");
-  if (!isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
-  const activityParams = activityQuery(path, request.nextUrl.searchParams);
-  if (!activityParams) return failure(400, "VALIDATION", "Cursor o límite de página inválido.");
+  const progress = request.method === "GET" ? progressResource(path) : undefined;
+  if (!progress && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
+  const query = progress ? progressQuery(progress, request.nextUrl.searchParams) : activityQuery(path, request.nextUrl.searchParams);
+  if (!query) return failure(400, "VALIDATION", "Parámetros de consulta inválidos.");
   const mutation = request.method !== "GET";
   if (mutation && !isAllowedMutation(request.headers, appOrigin())) {
     return failure(403, "CSRF", "La solicitud no tiene un origen válido. Recarga la página e inténtalo de nuevo.");
@@ -61,10 +63,11 @@ async function handle(request: NextRequest, context: Context) {
     body = JSON.stringify({ challengeToken, ...(typeof input.code === "string" ? { code: input.code } : {}) });
   }
   try {
-    const query = activityParams;
-    for (const key of ["limit", "offset"]) {
-      const value = request.nextUrl.searchParams.get(key);
-      if (value !== null && /^\d{1,6}$/.test(value)) query.set(key, value);
+    if (!progress) {
+      for (const key of ["limit", "offset"]) {
+        const value = request.nextUrl.searchParams.get(key);
+        if (value !== null && /^\d{1,6}$/.test(value)) query.set(key, value);
+      }
     }
     const upstream = await fetch(`${process.env.CORE_API_URL}/api/v1/${path}${query.size ? `?${query}` : ""}`, {
       method: request.method,
@@ -96,6 +99,7 @@ async function handle(request: NextRequest, context: Context) {
       return response;
     }
     const response = NextResponse.json(data, { status: upstream.status === 204 ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } });
+    if (progress && upstream.status === 503) response.headers.set("Retry-After", "1");
     if ((path === "auth/refresh" && upstream.status === 401) || (upstream.ok && ["auth/logout", "users/me/sessions/revoke-all", "users/me/mfa/disable", "users/me/mfa/recovery-codes", "auth/password-reset/complete"].includes(path))) {
       for (const name of [sessionName(), refreshName(), challengeName()]) response.cookies.set(name, "", { ...cookieSettings(secureCookie()), maxAge: 0 });
     }

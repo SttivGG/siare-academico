@@ -51,6 +51,7 @@ class ActivityApiTests {
     @Autowired ActivityRepository repository;
     @Autowired AttemptOutbox outbox;
     @Autowired TransactionPort tx;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean ProgressReader progressReader;
     UUID owner,subject,foreign;
     String token,foreignToken;
     @BeforeEach void setup() {
@@ -79,6 +80,65 @@ class ActivityApiTests {
         mvc.perform(get(path(activity.activityId())).header("Authorization","Bearer "+token)).andExpect(status().isUnauthorized());
     }
     String sessionsJwtSession(String jwt) { return json.readTree(new String(Base64.getUrlDecoder().decode(jwt.split("\\.")[1]),java.nio.charset.StandardCharsets.UTF_8)).get("sid").asText(); }
+    @Test void authenticatedProgressAndIndicatorsOnlyReadTheStudentsOwnSubject() throws Exception {
+        var first = Instant.parse("2026-11-01T00:00:00Z");
+        var last = first.plusSeconds(86400);
+        String root = "/api/v1/subjects/" + subject;
+        for (String path : List.of("/progress", "/indicators?from=" + first + "&to=" + last)) {
+            mvc.perform(get(root + path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(root + path).header("Authorization", "Bearer " + foreignToken))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/subjects/" + UUID.randomUUID() + path)
+                    .header("Authorization", "Bearer " + token)).andExpect(status().isNotFound());
+        }
+        verifyNoInteractions(progressReader);
+        when(progressReader.progress(owner, subject, 20, null)).thenReturn(
+                new com.siare.core.domain.progress.Progress.Page(List.of(), null, last));
+        mvc.perform(get(root + "/progress").param("studentId", foreign.toString()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.status").value("NO_DATA"));
+        verify(progressReader).progress(owner, subject, 20, null);
+        sessions.logout(owner, UUID.fromString(sessionsJwtSession(token)));
+        mvc.perform(get(root + "/progress").header("Authorization", "Bearer " + token)).andExpect(status().isUnauthorized());
+    }
+
+    @Test void progressDistinguishesMissingPendingAvailableAndUnavailable() throws Exception {
+        var empty = new com.siare.core.domain.progress.Progress.Indicators(0, null, 0, null, null);
+        var previous = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.DAYS);
+        var next = previous.plus(Duration.ofDays(1));
+        String root = "/api/v1/subjects/" + subject;
+        String bearer = "Bearer " + token;
+        var call = get(root + "/indicators").param("from", previous.toString()).param("to", next.toString())
+                .header("Authorization", bearer);
+        when(progressReader.indicators(owner, subject, previous, next)).thenReturn(empty);
+        mvc.perform(call).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("NO_DATA"))
+                .andExpect(jsonPath("$.indicators").value(org.hamcrest.Matchers.nullValue()));
+
+        var activity = quiz();
+        var attempt = activities.submit(owner, activity.activityId(), UUID.randomUUID(), Map.of(), 1000);
+        when(progressReader.progress(owner, subject, 20, null)).thenReturn(
+                new com.siare.core.domain.progress.Progress.Page(List.of(), null, next));
+        mvc.perform(get(root + "/progress").header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PENDING_INGESTION"));
+        mvc.perform(call).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING_INGESTION"))
+                .andExpect(jsonPath("$.indicators").value(org.hamcrest.Matchers.nullValue()));
+
+        when(progressReader.progress(owner, subject, 20, null)).thenReturn(
+                new com.siare.core.domain.progress.Progress.Page(List.of(new com.siare.core.domain.progress.Progress.Activity(
+                        activity.activityId(), 1, attempt.score(), attempt.score(), attempt.occurredAt())), null, next));
+        mvc.perform(get(root + "/progress").header("Authorization", bearer)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AVAILABLE")).andExpect(jsonPath("$.items[0].attemptCount").value(1));
+        when(progressReader.indicators(owner, subject, previous, next)).thenReturn(
+                new com.siare.core.domain.progress.Progress.Indicators(1, attempt.score(), 1000, attempt.occurredAt(), 20L));
+        mvc.perform(call).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("AVAILABLE"))
+                .andExpect(jsonPath("$.indicators.attemptCount").value(1));
+
+        when(progressReader.indicators(owner, subject, previous, next))
+                .thenThrow(new com.siare.core.domain.progress.ProgressUnavailable());
+        mvc.perform(call).andExpect(status().isServiceUnavailable()).andExpect(header().string("Retry-After", "1"))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
+    }
+
     @Test void createReadListAndEvaluateQuizNeverExposesKeysUntilSubmission() throws Exception {
         var created=create(ActivityFamily.QUIZ,ActivityFixtures.quizBank(),2); UUID id=UUID.fromString(created.get("activityId").asText());
         assertThat(created.at("/content/questions").size()).isEqualTo(2);

@@ -3,7 +3,7 @@
   "info": {
     "title": "SIARE — Fases 1/2, H2 y H3 actividades",
     "version": "0.5.0",
-    "description": "API Bearer SIARE para login local, sesiones rotatorias, MFA, roles, materias y documentos. BFF Next.js con cookies HttpOnly y CSRF. OIDC Google y GitLab.com web, PKCE, vinculación explícita y MFA SIARE. Google login/alta confirmados históricamente; GitLab configurado localmente, canje y recorridos reales pendientes. OIDC nativo requiere adaptación propia; no reutilizar cookies BFF. SMTP real pendiente. Ver docs/CONTRATO_API_MOBILE.md. H3: generación y evaluación Quiz/Crucigrama con Abstract Factory, bancos revisados, fuentes documentales READY, intentos MySQL idempotentes y outbox durable. Transporte Express y ML pendientes; ver H3_ACTIVIDADES.md."
+    "description": "API Bearer SIARE para login local, sesiones rotatorias, MFA, roles, materias y documentos. BFF Next.js con cookies HttpOnly y CSRF. OIDC Google y GitLab.com web, PKCE, vinculación explícita y MFA SIARE. Google login/alta confirmados históricamente; GitLab configurado localmente, canje y recorridos reales pendientes. OIDC nativo requiere adaptación propia; no reutilizar cookies BFF. SMTP real pendiente. Ver docs/CONTRATO_API_MOBILE.md. H3: generación y evaluación Quiz/Crucigrama con Abstract Factory, bancos revisados, fuentes documentales READY, intentos MySQL idempotentes y outbox durable. H7-B incorpora el contrato de progreso e indicadores y prepara el transporte Express. Activación operacional y ML pendientes."
   },
   "servers": [
     {
@@ -17,6 +17,247 @@
     }
   ],
   "paths": {
+    "/api/v1/subjects/{subjectId}/progress": {
+      "get": {
+        "operationId": "getSubjectProgress",
+        "summary": "Consultar el progreso de una materia",
+        "description": "La cuenta autenticada identifica al estudiante. La primera página vacía distingue la ausencia de intentos de una proyección pendiente.",
+        "tags": [
+          "Progreso"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "description": "Materia propia de la cuenta autenticada.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la misma cuenta y materia.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{147}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta completada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectProgress"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación o intervalo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida, requerida o vencida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La materia pertenece a otra cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependencia temporalmente no disponible. Reintentar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subjects/{subjectId}/indicators": {
+      "get": {
+        "operationId": "getSubjectIndicators",
+        "summary": "Consultar indicadores de una materia",
+        "description": "Intervalo UTC [from,to) de hasta 31 días. Solo devuelve métricas cuando la ingesta cubre los intentos del intervalo observados por Spring.",
+        "tags": [
+          "Progreso"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "description": "Materia propia de la cuenta autenticada.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta completada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectIndicators"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación o intervalo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida, requerida o vencida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La materia pertenece a otra cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependencia temporalmente no disponible. Reintentar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health",
@@ -3050,6 +3291,153 @@
       }
     },
     "schemas": {
+      "ProgressStatus": {
+        "type": "string",
+        "enum": [
+          "NO_DATA",
+          "AVAILABLE",
+          "PENDING_INGESTION"
+        ]
+      },
+      "ActivityProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activityId",
+          "attemptCount",
+          "bestScore",
+          "lastScore",
+          "lastAttemptAt"
+        ],
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bestScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lastScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubjectProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "items",
+          "nextCursor",
+          "asOf"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProgressStatus"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityProgress"
+            },
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{147}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProgressMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attemptCount",
+          "averageScore",
+          "totalDurationMs",
+          "asOf",
+          "ingestionLagMs"
+        ],
+        "properties": {
+          "attemptCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "averageScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "totalDurationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ingestionLagMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SubjectIndicators": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "from",
+          "to",
+          "indicators"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProgressStatus"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "indicators": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Error": {
         "type": "object",
         "additionalProperties": false,

@@ -46,7 +46,11 @@ const app = createApp(model, {
   token: process.env.PROGRESS_SERVICE_TOKEN,
 });
 const server = app.listen(3001, "0.0.0.0", () => {
-  console.log("progress-api listening on port 3001");
+  console.log("progress-api listening on port 3001", {
+    internalAuthConfigured: /^[!-~]{32,}$/.test(process.env.PROGRESS_SERVICE_TOKEN ?? ""),
+    redisConfigured: redis !== undefined,
+    cacheTtlSeconds: ttl,
+  });
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

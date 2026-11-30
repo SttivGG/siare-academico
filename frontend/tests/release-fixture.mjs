@@ -87,6 +87,16 @@ const upstream = createServer(async (req, res) => {
       if(subject.owner!==user.id)return failure(403,'Acceso denegado.','FORBIDDEN');
       if(parts.length===2){if(req.method==='PATCH'){Object.assign(subject,body);subject.version++;}return reply(200,subject);}
       if(parts[2]==='archive'){subject.archived=true;subject.version++;return reply(200,subject);}
+      if (parts[2] === 'progress') {
+        if (url.searchParams.toString() !== 'limit=19') return failure(400, 'Filtro de progreso inesperado.');
+        return reply(200, { status: 'NO_DATA', items: [], nextCursor: null, asOf: now() });
+      }
+      if (parts[2] === 'indicators') {
+        const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+        if (!from || !to || url.searchParams.size !== 2) return failure(400, 'Intervalo inesperado.');
+        if (from === '2026-11-02T00:00:00Z') return failure(503, 'Servicio temporalmente no disponible.', 'SERVICE_UNAVAILABLE');
+        return reply(200, { status: 'PENDING_INGESTION', from, to, indicators: null });
+      }
       if(parts[2]==='documents'){
         if(req.method==='POST'){
           const text=raw.toString('latin1'), name=/filename="([^"]+)"/.exec(text)?.[1]||'fixture.pdf';
