@@ -14,7 +14,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class AcademicDraftPrivacyFilter extends OncePerRequestFilter {
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (request.getRequestURI().startsWith("/api/v1/activity-drafts")) response.setHeader("Cache-Control", "no-store");
+        String path = request.getRequestURI();
+        if (path.startsWith("/api/v1/activity-drafts") || path.startsWith("/api/v1/subjects/") && path.endsWith("/activity-drafts"))
+            response.setHeader("Cache-Control", "no-store");
         chain.doFilter(request, response);
     }
 }

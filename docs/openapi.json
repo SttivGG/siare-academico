@@ -3393,7 +3393,7 @@
         "tags": [
           "Borradores H5-D"
         ],
-        "description": "Implementado en rama H5-D; pendiente de integración y despliegue autorizado. Bearer vigente, propietario y no-store. ML deshabilitado y sin ruta BFF. qualityAppliesToRevision=1 conserva las declaraciones originales; las revisiones editadas requieren revisión humana propia.",
+        "description": "Requiere sesión vigente y propiedad del borrador. qualityAppliesToRevision=1 conserva las declaraciones originales. Las revisiones editadas requieren una nueva confirmación humana.",
         "parameters": [
           {
             "name": "draftId",
@@ -4091,6 +4091,181 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/subjects/{subjectId}/activity-drafts": {
+      "post": {
+        "operationId": "generateAcademicDraft",
+        "summary": "Generar un borrador privado con Gemini",
+        "tags": [
+          "Borradores H5-D"
+        ],
+        "description": "Selecciona de uno a cinco documentos propios READY y autoriza el procesamiento externo. Repetir el mismo requestId con los mismos parámetros recupera el borrador persistido. El borrador exige revisión humana y expira en 24 horas.",
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/H7GenerateDraftRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Borrador privado generado o resultado de la misma solicitud.",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/H5PublicDraftView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Solicitud o autorización de procesamiento inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión no válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Materia o documento ajeno.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Documento desconocido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Documento pendiente, extracción cambiada o clave reutilizada con otros parámetros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "Borrador expirado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Límite de entrada superado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Evidencia insuficiente o cuadrícula imposible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Concurrencia limitada o cuota de Gemini agotada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Respuesta de Gemini inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Proveedor indisponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Tiempo de generación agotado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
       }
     }
   },
@@ -5564,6 +5739,11 @@
                 "type": "null"
               }
             ]
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Documento de la materia que sustenta el ítem generado."
           }
         },
         "required": [
@@ -6441,6 +6621,35 @@
             "minLength": 1,
             "maxLength": 128,
             "pattern": "\\S"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "documentId",
+                "fragmentIndex",
+                "sourceIndex",
+                "reference"
+              ],
+              "properties": {
+                "documentId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "fragmentIndex": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "sourceIndex": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "reference": {
+                  "type": "string"
+                }
+              }
+            }
           }
         },
         "allOf": [
@@ -6789,6 +6998,59 @@
             "type": "string",
             "format": "uuid",
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      },
+      "H7GenerateDraftRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "documentIds",
+          "type",
+          "topic",
+          "count",
+          "gridSize",
+          "externalProcessingConsent"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "type": {
+            "enum": [
+              "QUIZ",
+              "CROSSWORD"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "gridSize": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 25
+          },
+          "externalProcessingConsent": {
+            "type": "boolean"
           }
         }
       }

@@ -587,6 +587,7 @@
             422,
             429,
             500,
+            502,
             503,
             504
           ]
@@ -603,7 +604,9 @@
             "GENERATOR_BUSY",
             "GENERATOR_ERROR",
             "GENERATOR_UNAVAILABLE",
-            "GENERATION_TIMEOUT"
+            "GENERATION_TIMEOUT",
+            "GEMINI_QUOTA_EXHAUSTED",
+            "GENERATOR_CONTRACT_INVALID"
           ]
         },
         "message": {
@@ -747,7 +750,8 @@
             "properties": {
               "code": {
                 "enum": [
-                  "GENERATOR_BUSY"
+                  "GENERATOR_BUSY",
+                  "GEMINI_QUOTA_EXHAUSTED"
                 ]
               }
             }
@@ -802,6 +806,24 @@
               "code": {
                 "enum": [
                   "GENERATION_TIMEOUT"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": 502
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "code": {
+                "enum": [
+                  "GENERATOR_CONTRACT_INVALID"
                 ]
               }
             }
@@ -1099,6 +1121,59 @@
           }
         }
       ]
+    },
+    "GenerateDraftRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requestId",
+        "documentIds",
+        "type",
+        "topic",
+        "count",
+        "gridSize",
+        "externalProcessingConsent"
+      ],
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "documentIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uniqueItems": true,
+          "minItems": 1,
+          "maxItems": 5
+        },
+        "type": {
+          "enum": [
+            "QUIZ",
+            "CROSSWORD"
+          ]
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
+        },
+        "gridSize": {
+          "type": "integer",
+          "minimum": 5,
+          "maximum": 25
+        },
+        "externalProcessingConsent": {
+          "type": "boolean"
+        }
+      }
     }
   }
 }

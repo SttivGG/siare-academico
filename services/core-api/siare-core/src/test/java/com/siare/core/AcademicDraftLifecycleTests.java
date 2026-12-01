@@ -236,10 +236,66 @@ class AcademicDraftLifecycleTests {
                 .andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
         assertThat(service.get(owner, view.draftId()).draftRevision()).isEqualTo(1);
     }
-    @Test void productionCreationRemainsDisabledAndNoSyntheticCreationEndpointExists() throws Exception {
+    @Test void unconfiguredGeneratorRejectsGenerationAndCreationDoesNotAcceptPrivateFields() throws Exception {
         code(() -> production.create(owner, subject, selection()), "GENERATION_DISABLED");
         mvc.perform(post("/api/v1/subjects/" + subject + "/activity-drafts").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(selection()))).andExpect(status().isNotFound());
+                .content(json.writeValueAsString(selection()))).andExpect(status().isBadRequest());
+        var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId()), fixture.type(), fixture.topic(), fixture.count(), fixture.gridSize(), true);
+        mvc.perform(post("/api/v1/subjects/" + subject + "/activity-drafts").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input)))
+                .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("GENERATION_DISABLED"))
+                .andExpect(header().string("Cache-Control", "no-store"));
+    }
+    @Test void generationChecksConsentOwnershipAndReadyBeforeCallingProvider() {
+        var original = metadata;
+        var missingConsent = new Generation(UUID.randomUUID(), List.of(original.documentId()), fixture.type(), fixture.topic(), 1, 15, false);
+        code(() -> service.generate(owner, subject, missingConsent), "CONSENT_REQUIRED");
+        var input = new Generation(UUID.randomUUID(), List.of(original.documentId()), fixture.type(), fixture.topic(), 1, 15, true);
+        metadata = new DocumentMetadata(original.documentId(), subject, foreign, original.gridfsId(), original.originalFilename(),
+                original.contentType(), original.sizeBytes(), original.checksum(), DocumentStatus.READY, original.createdAt(),
+                original.processedAt(), null, original.operationId(), null);
+        code(() -> service.generate(owner, subject, input), "FORBIDDEN");
+        metadata = new DocumentMetadata(original.documentId(), subject, owner, original.gridfsId(), original.originalFilename(),
+                original.contentType(), original.sizeBytes(), original.checksum(), DocumentStatus.UPLOADED, original.createdAt(),
+                original.processedAt(), null, null, null);
+        code(() -> service.generate(owner, subject, input), "TEXT_NOT_READY");
+        assertThat(drafts.find(input.requestId(), false)).isEmpty();
+    }
+    @Test void multiDocumentGenerationReplaysSameDraftAndPublishesSourceWithoutAnswerKey() {
+        UUID other = UUID.randomUUID();
+        when(documents.find(other)).thenReturn(Optional.of(new DocumentMetadata(other, subject, owner, "synthetic-other",
+                "synthetic-other.pdf", "application/pdf", 10, "test-checksum", DocumentStatus.READY, clock.instant(),
+                clock.instant(), null, metadata.operationId(), null)));
+        when(documents.content(eq(other), any())).thenReturn(Optional.of(content));
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        var generator = new GenerateAcademicDraftService(identities, subjects, documents, r -> {
+            calls.incrementAndGet();
+            assertThat(r.fragments()).hasSize(2);
+            var response = echo(r);
+            var question = response.draft().questions().getFirst();
+            var source = question.source();
+            var onSecond = new Question(question.id(), question.prompt(), question.options(), question.correctOptionId(),
+                    question.topic(), new Source(source.reference(), 1, source.unitType(), source.unitNumber(), source.quote()), question.explanation());
+            return new Response(1, r.requestId(), r.documentId(), r.extractionVersion(), r.type(), r.topic(), r.count(),
+                    "DRAFT", "synthetic-test", new Bank(false, List.of(onSecond), List.of()), response.warnings(), response.quality());
+        }, new DraftAdmission(clock));
+        var lifecycle = new AcademicDraftService(generator, drafts, activities, tx, clock);
+        var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId(), other), fixture.type(), fixture.topic(), 1, 15, true);
+        var initial = lifecycle.generate(owner, subject, input);
+        assertThat(lifecycle.generate(owner, subject, input)).isEqualTo(initial);
+        assertThat(calls.get()).isEqualTo(1);
+        assertThat(initial.sources()).containsExactly(new DocumentReference(other, 0, 1, "Página 1"));
+        assertThat(activities.list(owner, subject, null, 20)).isEmpty();
+        var revised = lifecycle.revise(owner, initial.draftId(), 1, edited(initial.draft()));
+        code(() -> lifecycle.revise(owner, initial.draftId(), 1, revised.draft()), "DRAFT_REVISION_CONFLICT");
+        var key = UUID.randomUUID();
+        var saved = lifecycle.publish(owner, revised.draftId(), 2, true, key).activity();
+        assertThat(lifecycle.publish(owner, revised.draftId(), 2, true, key).activity().activityId()).isEqualTo(saved.activityId());
+        var publicView = json.writeValueAsString(ActivityViews.view(saved));
+        assertThat(publicView).contains(other.toString()).doesNotContain("correctOptionId", "quote");
+        var question = revised.draft().questions().getFirst();
+        var result = activities.submit(owner, saved.activityId(), UUID.randomUUID(), Map.of(question.id(), question.correctOptionId()), 800);
+        assertThat(activities.result(owner, saved.activityId(), result.attemptId()).score()).isEqualTo(1.0);
     }
     @Test void changedVersionNotReadyAndReassignedDocumentBlockPublication() {
         var view = create(); var original = metadata;

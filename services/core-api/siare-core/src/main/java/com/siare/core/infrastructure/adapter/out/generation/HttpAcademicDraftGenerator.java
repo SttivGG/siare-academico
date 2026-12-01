@@ -8,7 +8,7 @@ import java.net.http.*;
 import java.time.Duration;
 import java.util.concurrent.*;
 
-/** Deliberately not a Spring component. Only synthetic contract tests bind this adapter. */
+/** Authenticated transport with an end-to-end response deadline and no application retry. */
 public final class HttpAcademicDraftGenerator implements AcademicDraftGenerator, AutoCloseable {
     private final HttpClient client;
     private final URI endpoint;

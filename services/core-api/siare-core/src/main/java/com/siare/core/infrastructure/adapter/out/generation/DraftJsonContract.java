@@ -48,7 +48,8 @@ public final class DraftJsonContract {
     }
     /** Same frozen H5 definitions at the public review boundary, without JSON coercion. */
     public <T> T publicRequest(byte[] bytes, String definition, Class<T> type) {
-        if (!Set.of("ReviseDraftRequest", "PublishDraftRequest").contains(definition)) throw new IllegalArgumentException("Unknown public draft definition");
+        if (!Set.of("GenerateDraftRequest", "ReviseDraftRequest", "PublishDraftRequest").contains(definition))
+            throw new IllegalArgumentException("Unknown public draft definition");
         if (bytes.length > RESPONSE_BYTES) throw new com.siare.core.domain.draft.DraftLifecycleException(413, "PAYLOAD_TOO_LARGE");
         try {
             JsonNode node = parse(bytes, RESPONSE_BYTES);

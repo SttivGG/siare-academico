@@ -135,17 +135,23 @@ class AcademicDraftServiceTests {
         doAnswer(invocation -> echo(invocation.getArgument(0))).when(generator).generate(any());
         assertThat(service.generate(owner, subject, selection)).isNotNull();
     }
-    @Test void productionWiringNeverBindsHttpOrAcceptsEnableFlags() {
-        new ApplicationContextRunner().withUserConfiguration(AcademicDraftConfiguration.class)
+    @Test void productionWiringRequiresExplicitEnableAndDedicatedInternalToken() {
+        var config = new ApplicationContextRunner().withUserConfiguration(AcademicDraftConfiguration.class)
                 .withPropertyValues("siare.generation.enabled=true", "siare.generation.url=http://localhost:1")
                 .withBean(IdentityRepository.class, () -> identities).withBean(SubjectUseCase.class, () -> subjects)
                 .withBean(DocumentRepository.class, () -> documents).withBean(Clock.class, () -> clock)
                 .withBean(AcademicDraftRepository.class, () -> mock(AcademicDraftRepository.class))
                 .withBean(ActivityUseCase.class, () -> mock(ActivityUseCase.class))
-                .withBean(TransactionPort.class, () -> mock(TransactionPort.class)).run(context -> {
+                .withBean(GenerateActivityUseCase.class, () -> mock(GenerateActivityUseCase.class))
+                .withBean(TransactionPort.class, () -> mock(TransactionPort.class));
+        config.run(context -> {
                     assertThat(context).hasNotFailed().hasSingleBean(AcademicDraftGenerator.class);
                     assertFailure(() -> context.getBean(AcademicDraftGenerator.class).generate(fixture), 503, "GENERATION_DISABLED");
                     assertThat(context.getBeansOfType(com.siare.core.infrastructure.adapter.out.generation.HttpAcademicDraftGenerator.class)).isEmpty();
                 });
+        config.withPropertyValues("siare.drafts.enabled=true").run(context -> assertThat(context).hasFailed());
+        config.withPropertyValues("siare.drafts.enabled=true", "siare.drafts.token=synthetic-test-token-with-32-characters")
+                .run(context -> assertThat(context).hasNotFailed()
+                        .hasSingleBean(com.siare.core.infrastructure.adapter.out.generation.HttpAcademicDraftGenerator.class));
     }
 }

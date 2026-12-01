@@ -8,11 +8,24 @@ import java.util.UUID;
 public final class AcademicDraft {
     private AcademicDraft() {}
 
+    public record DocumentSelection(UUID documentId, String extractionVersion, List<Integer> fragmentIndexes) {
+        public DocumentSelection { fragmentIndexes = List.copyOf(fragmentIndexes); }
+    }
     public record Selection(UUID documentId, String extractionVersion, ActivityFamily type, String topic,
-                            int count, int gridSize, List<Integer> fragmentIndexes) {
-        public Selection { fragmentIndexes = fragmentIndexes == null ? null : List.copyOf(fragmentIndexes); }
+                            int count, int gridSize, List<Integer> fragmentIndexes, List<DocumentSelection> documents) {
+        public Selection {
+            fragmentIndexes = fragmentIndexes == null ? null : List.copyOf(fragmentIndexes);
+            documents = List.copyOf(documents);
+        }
+        public Selection(UUID documentId, String extractionVersion, ActivityFamily type, String topic,
+                         int count, int gridSize, List<Integer> fragmentIndexes) {
+            this(documentId, extractionVersion, type, topic, count, gridSize, fragmentIndexes, List.of());
+        }
         @Override public String toString() { return "Selection[documentId=" + documentId + "]"; }
     }
+    public record Generation(UUID requestId, List<UUID> documentIds, ActivityFamily type, String topic,
+                             int count, int gridSize, boolean externalProcessingConsent) {}
+    public record DocumentReference(UUID documentId, int fragmentIndex, int sourceIndex, String reference) {}
     public record Fragment(int index, String reference, String unitType, int unitNumber, String text) {
         @Override public String toString() { return "Fragment[index=" + index + "]"; }
     }

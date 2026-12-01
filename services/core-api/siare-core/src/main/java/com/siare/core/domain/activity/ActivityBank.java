@@ -16,7 +16,9 @@ public record ActivityBank(boolean validated, List<Question> questions, List<Wor
     private static void unique(List<String> ids) {
         if(new HashSet<>(ids).size()!=ids.size()) throw ActivityException.validation("El banco contiene identificadores o palabras repetidos.");
     }
-    public record Source(String reference, Integer fragmentIndex, String quote) {
+    public record Source(String reference, Integer fragmentIndex, String quote,
+                         @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) UUID documentId) {
+        public Source(String reference, Integer fragmentIndex, String quote) { this(reference, fragmentIndex, quote, null); }
         public Source {
             reference=ActivityRules.text(reference,500,"fuente");
             if(fragmentIndex!=null && (fragmentIndex<0 || fragmentIndex>1999)) throw ActivityException.validation("Fragmento inválido.");

@@ -3,6 +3,7 @@ package com.siare.core.infrastructure.adapter.in.web;
 import com.siare.core.application.port.in.AcademicDraftUseCase;
 import com.siare.core.application.service.ActivityViews;
 import com.siare.core.domain.draft.AcademicDraft.Bank;
+import com.siare.core.domain.draft.AcademicDraft.Generation;
 import com.siare.core.domain.draft.DraftLifecycleException;
 import com.siare.core.infrastructure.adapter.out.generation.DraftJsonContract;
 import jakarta.servlet.http.HttpServletRequest;
@@ -15,7 +16,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/activity-drafts")
+@RequestMapping("/api/v1")
 public class AcademicDraftController {
     private final AcademicDraftUseCase drafts;
     private final DraftJsonContract contract = new DraftJsonContract();
@@ -27,17 +28,28 @@ public class AcademicDraftController {
                           @NotNull @Pattern(regexp="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") String idempotencyKey) {
         @Override public String toString() { return "DraftPublish[REDACTED]"; }
     }
-    @GetMapping("/{draftId}")
+    @PostMapping(value="/subjects/{subjectId}/activity-drafts", consumes=MediaType.APPLICATION_JSON_VALUE)
+    ResponseEntity<AcademicDraftUseCase.View> generate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID subjectId,
+            HttpServletRequest http) throws java.io.IOException {
+        byte[] body = http.getInputStream().readNBytes(16_385);
+        if (body.length > 16_384) throw new DraftLifecycleException(413, "PAYLOAD_TOO_LARGE");
+        var request = contract.publicRequest(body, "GenerateDraftRequest", Generation.class);
+        if (http.getQueryString() != null) throw new DraftLifecycleException(400, "INVALID_DRAFT_REQUEST");
+        var result = drafts.generate(owner(jwt), subjectId, request);
+        return ResponseEntity.ok().location(URI.create("/api/v1/activity-drafts/" + result.draftId()))
+                .cacheControl(CacheControl.noStore()).body(result);
+    }
+    @GetMapping("/activity-drafts/{draftId}")
     ResponseEntity<AcademicDraftUseCase.View> get(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID draftId) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(drafts.get(owner(jwt), draftId));
     }
-    @PutMapping(value="/{draftId}", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @PutMapping(value="/activity-drafts/{draftId}", consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<AcademicDraftUseCase.View> revise(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID draftId,
             HttpServletRequest http) throws java.io.IOException {
         var request = contract.publicRequest(body(http), "ReviseDraftRequest", Revision.class);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(drafts.revise(owner(jwt), draftId, request.draftRevision(), request.draft()));
     }
-    @PostMapping(value="/{draftId}/publish", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @PostMapping(value="/activity-drafts/{draftId}/publish", consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<ActivityViews.ActivityView> publish(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID draftId,
             HttpServletRequest http) throws java.io.IOException {
         var request = contract.publicRequest(body(http), "PublishDraftRequest", Publish.class);

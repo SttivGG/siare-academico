@@ -195,7 +195,7 @@ class AcademicDraftContractTests {
         try { assertFailure(() -> adapter.generate(request("quiz")), 503, "GENERATOR_UNAVAILABLE"); assertThat(Thread.currentThread().isInterrupted()).isTrue(); }
         finally { Thread.interrupted(); }
     }
-    @Test void bundledSchemaAndFixturesRemainByteIdenticalToH5A() throws Exception {
+    @Test void bundledH7ESchemaMatchesDocumentationAndRetainsH5Fixtures() throws Exception {
         // Git normalizes text to LF; the digest must also work in a fresh Linux checkout.
         byte[] schema = getClass().getResourceAsStream("/contracts/h5/activity-draft.schema.json").readAllBytes();
         Path root = Path.of("../../../docs/contracts/h5");
@@ -207,7 +207,7 @@ class AcademicDraftContractTests {
         }
         byte[] normalized = new String(schema, StandardCharsets.UTF_8).replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
         assertThat(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(normalized)))
-                .isEqualTo("0b958b89d7d12410c330e45559ed7d57ff2e40bdf6e5847fae6ada61bd8c7b57");
+                .isEqualTo("6d0bf36aa6284dbc4bc4e442a53a2381fcea3e6f182e208177313ba012837ba1");
     }
     static void assertFailure(Throwing action, int status, String code) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(DraftGenerationException.class, e -> {

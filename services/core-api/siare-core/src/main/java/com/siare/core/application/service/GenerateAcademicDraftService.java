@@ -8,8 +8,16 @@ import com.siare.core.domain.document.*;
 import java.io.*;
 import java.security.*;
 import java.util.*;
+import java.util.regex.Pattern;
 
 public final class GenerateAcademicDraftService implements GenerateAcademicDraftUseCase {
+    private static final int MAX_FRAGMENTS = 32;
+    private static final int MAX_DOCUMENTS = 5;
+    private static final int MAX_FRAGMENT_CHARS = 6000;
+    private static final int INPUT_BUDGET = 56_000;
+    private static final Pattern PERSONAL = Pattern.compile(
+            "[\\p{L}\\p{N}_.+\\-]+@[\\p{L}\\p{N}_.-]+\\.[A-Za-z]{2,}|(?<!\\d)(?:\\+?\\d[ ()-]*){7,}(?!\\d)");
+    public record Captured(Request request, String fingerprint, List<DocumentReference> sources) {}
     public record Snapshot(DocumentMetadata metadata, ExtractedContent content, String fingerprint) {
         @Override public String toString() { return "DraftSnapshot[REDACTED]"; }
     }
@@ -64,6 +72,99 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
             if (!before.fingerprint().equals(after.fingerprint())) throw changed();
             return new Generated(request, result, before.fingerprint());
         }
+    }
+    public DraftAdmission.Lease admit(UUID owner) { return admission.acquire(owner); }
+
+    public Selection select(UUID owner, UUID subject, Generation input) {
+        var documents = new ArrayList<DocumentSelection>();
+        var candidates = new ArrayList<List<ExtractedContent.Fragment>>();
+        var snapshots = input.documentIds().stream().map(id -> snapshot(owner, subject, id)).toList();
+        var tokens = Arrays.stream(input.topic().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
+                .filter(token -> token.length() >= 3).distinct().toList();
+        for (Snapshot snapshot : snapshots) {
+            var fragments = snapshot.content().fragments().stream()
+                    .filter(f -> f.text() != null && !f.text().isBlank() && !PERSONAL.matcher(f.text()).find())
+                    .sorted(Comparator.<ExtractedContent.Fragment>comparingLong(f -> {
+                        String text = excerpt(f.text()).toLowerCase(Locale.ROOT);
+                        return tokens.stream().filter(text::contains).count();
+                    }).reversed().thenComparingInt(ExtractedContent.Fragment::index))
+                    .limit(MAX_FRAGMENTS).toList();
+            if (fragments.isEmpty()) throw new DraftGenerationException(422, "INSUFFICIENT_CONTENT");
+            candidates.add(fragments);
+        }
+        var indexes = candidates.stream().map(ignored -> new ArrayList<Integer>()).toList();
+        int remaining = INPUT_BUDGET, count = 0;
+        // Round-robin gives each expressly selected document a share of the input budget.
+        for (int rank = 0; rank < MAX_FRAGMENTS && count < MAX_FRAGMENTS; rank++) {
+            for (int doc = 0; doc < candidates.size() && count < MAX_FRAGMENTS; doc++) {
+                if (rank >= candidates.get(doc).size()) continue;
+                var fragment = candidates.get(doc).get(rank);
+                int length = excerpt(fragment.text()).length();
+                if (length > remaining) continue;
+                indexes.get(doc).add(fragment.index()); remaining -= length; count++;
+            }
+        }
+        for (int i = 0; i < snapshots.size(); i++) {
+            var metadata = snapshots.get(i).metadata();
+            documents.add(new DocumentSelection(metadata.documentId(), version(metadata), indexes.get(i).stream().sorted().toList()));
+        }
+        var primary = documents.getFirst();
+        return new Selection(primary.documentId(), primary.extractionVersion(), input.type(), input.topic(),
+                input.count(), input.gridSize(), primary.fragmentIndexes(), documents);
+    }
+
+    public void validateInput(Generation input) {
+        if (input == null || input.requestId() == null || input.documentIds() == null
+                || input.documentIds().isEmpty() || input.documentIds().size() > MAX_DOCUMENTS
+                || input.documentIds().stream().anyMatch(Objects::isNull) || new HashSet<>(input.documentIds()).size() != input.documentIds().size()
+                || input.type() == null || input.topic() == null || input.topic().isBlank()
+                || input.topic().length() > 100 || !input.topic().equals(input.topic().strip())
+                || PERSONAL.matcher(input.topic()).find() || input.gridSize() < 5 || input.gridSize() > 25
+                || input.count() < (input.type().name().equals("QUIZ") ? 1 : 2)
+                || input.count() > (input.type().name().equals("QUIZ") ? 50 : 12))
+            throw new DraftGenerationException(400, "INVALID_DRAFT_REQUEST");
+        if (!input.externalProcessingConsent()) throw new DraftGenerationException(400, "CONSENT_REQUIRED");
+    }
+
+    public Captured capture(UUID owner, UUID subject, Selection selection, UUID requestId) {
+        var fragments = new ArrayList<Fragment>();
+        var sources = new ArrayList<DocumentReference>();
+        var warnings = new LinkedHashSet<String>();
+        var fingerprints = new StringBuilder();
+        for (var source : selection.documents()) {
+            var snapshot = snapshot(owner, subject, source.documentId());
+            if (!version(snapshot.metadata()).equals(source.extractionVersion())) throw changed();
+            fingerprints.append(snapshot.fingerprint());
+            warnings.addAll(snapshot.content().warnings());
+            for (int index : source.fragmentIndexes()) {
+                var fragment = snapshot.content().fragments().stream().filter(f -> f.index() == index).findFirst()
+                        .orElseThrow(GenerateAcademicDraftService::changed);
+                if (fragment.text() == null || fragment.text().isBlank() || PERSONAL.matcher(fragment.text()).find()) throw changed();
+                String reference = DraftEvidence.reference(fragment.unitType(), fragment.unitNumber());
+                int sourceIndex = fragments.size();
+                fragments.add(new Fragment(sourceIndex, reference, fragment.unitType(), fragment.unitNumber(), excerpt(fragment.text())));
+                sources.add(new DocumentReference(source.documentId(), index, sourceIndex, reference));
+            }
+        }
+        var request = new Request(1, requestId, selection.documentId(), selection.extractionVersion(), selection.type(),
+                selection.topic(), selection.count(), selection.gridSize(), "es", List.copyOf(warnings), fragments);
+        DraftEvidence.request(request);
+        try {
+            var digest = MessageDigest.getInstance("SHA-256").digest(fingerprints.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            return new Captured(request, HexFormat.of().formatHex(digest), List.copyOf(sources));
+        } catch (NoSuchAlgorithmException ex) { throw new IllegalStateException("Snapshot fingerprint unavailable"); }
+    }
+
+    public Response generate(Request request) {
+        var response = generator.generate(request);
+        DraftEvidence.response(request, response);
+        return response;
+    }
+
+    private static String excerpt(String text) {
+        if (text.length() <= MAX_FRAGMENT_CHARS) return text;
+        int end = Character.isHighSurrogate(text.charAt(MAX_FRAGMENT_CHARS - 1)) ? MAX_FRAGMENT_CHARS - 1 : MAX_FRAGMENT_CHARS;
+        return text.substring(0, end);
     }
     public void authorize(UUID owner, UUID subject) {
         if (owner == null) throw new DraftGenerationException(401, "UNAUTHORIZED");

@@ -21,7 +21,8 @@ public class JdbcAcademicDraftRepository implements AcademicDraftRepository {
         var s = d.selection();
         db.update("INSERT INTO academic_drafts(id,owner_id,subject_id,document_id,family,topic,item_count,grid_size,extraction_version,extraction_fingerprint,fragment_indexes_json,private_response_json,generator_version,validation_json,revision,status,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_REVIEW',?,?,?)",
                 d.id().toString(), d.owner().toString(), d.subject().toString(), s.documentId().toString(), s.type().name(), s.topic(),
-                s.count(), s.gridSize(), s.extractionVersion(), d.extractionFingerprint(), json.writeValueAsString(s.fragmentIndexes()),
+                s.count(), s.gridSize(), s.extractionVersion(), d.extractionFingerprint(),
+                json.writeValueAsString(s.documents().isEmpty() ? s.fragmentIndexes() : s.documents()),
                 json.writeValueAsString(d.response()), d.response().generatorVersion(), validations(d.revision()), d.revision(),
                 Timestamp.from(d.createdAt()), Timestamp.from(d.updatedAt()), Timestamp.from(d.expiresAt()));
     }
@@ -45,9 +46,16 @@ public class JdbcAcademicDraftRepository implements AcademicDraftRepository {
         return json.writeValueAsString(Map.of("revision", revision, "structure", true, "literalEvidence", true, "answerInQuote", true));
     }
     private StoredAcademicDraft read(ResultSet r, int row) throws SQLException {
-        var indexes = Arrays.asList(json.readValue(r.getString("fragment_indexes_json"), Integer[].class));
+        var storedSources = json.readTree(r.getString("fragment_indexes_json"));
+        var sources = new ArrayList<DocumentSelection>();
+        var indexes = new ArrayList<Integer>();
+        for (var source : storedSources) {
+            if (source.isIntegralNumber()) indexes.add(source.asInt());
+            else sources.add(json.treeToValue(source, DocumentSelection.class));
+        }
+        if (!sources.isEmpty()) indexes.addAll(sources.getFirst().fragmentIndexes());
         var selection = new Selection(uuid(r, "document_id"), r.getString("extraction_version"), ActivityFamily.valueOf(r.getString("family")),
-                r.getString("topic"), r.getInt("item_count"), r.getInt("grid_size"), indexes);
+                r.getString("topic"), r.getInt("item_count"), r.getInt("grid_size"), indexes, sources);
         return new StoredAcademicDraft(uuid(r, "id"), uuid(r, "owner_id"), uuid(r, "subject_id"), selection,
                 r.getString("extraction_fingerprint"), json.readValue(r.getString("private_response_json"), Response.class), r.getInt("revision"),
                 r.getTimestamp("created_at").toInstant(), r.getTimestamp("updated_at").toInstant(), r.getTimestamp("expires_at").toInstant(),

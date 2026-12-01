@@ -9,7 +9,8 @@ import java.util.*;
 /** Allowlist projection. Never serialize server activity objects or evidence quotes to clients. */
 public final class ActivityViews {
     private ActivityViews() { }
-    public record SourceView(String reference,Integer fragmentIndex) { }
+    public record SourceView(String reference,Integer fragmentIndex,
+            @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) UUID documentId) { }
     public record QuestionView(String id,String prompt,List<ActivityBank.Option> options,String topic,SourceView source) { }
     public record QuizView(List<QuestionView> questions) { }
     public record Cell(int row,int column) { }
@@ -18,7 +19,7 @@ public final class ActivityViews {
     public record ActivityView(UUID activityId,UUID subjectId,UUID documentId,ActivityFamily type,String title,String status,Instant createdAt,Object content) { }
     public record Summary(UUID activityId,UUID subjectId,ActivityFamily type,String title,boolean available) { }
     public record Page(List<Summary> items,String nextCursor) { }
-    private static SourceView source(ActivityBank.Source source) { return source==null ? null : new SourceView(source.reference(),source.fragmentIndex()); }
+    private static SourceView source(ActivityBank.Source source) { return source==null ? null : new SourceView(source.reference(),source.fragmentIndex(),source.documentId()); }
     public static ActivityView view(SavedActivity saved) {
         return new ActivityView(saved.activityId(),saved.subjectId(),saved.documentId(),saved.content().family(),saved.topic(),saved.status(),saved.createdAt(),content(saved.content()));
     }
