@@ -112,7 +112,7 @@ class AcademicDraftTests(unittest.TestCase):
 class GeminiTransportTests(unittest.TestCase):
     @patch("app.generative.gemini_service.genai.Client")
     def test_sdk_configuration_and_non_retrying_quota_errors(self, sdk):
-        service = GeminiService("synthetic", "gemini-synthetic-test", 1, 8000, 1024, 6)
+        service = GeminiService("synthetic", "gemini-3.5-flash", 1, 8000, 1024, 6)
         models = sdk.return_value.models
         models.get.return_value = SimpleNamespace(supported_actions=["generateContent"])
         service.check_model()
@@ -120,6 +120,7 @@ class GeminiTransportTests(unittest.TestCase):
         self.assertEqual(service.generate_json("Instrucción", "Datos", {}), '{"items":[]}')
         config = models.generate_content.call_args.kwargs["config"]
         self.assertEqual(config.max_output_tokens, 1024)
+        self.assertEqual(config.thinking_config.thinking_level, "LOW")
         self.assertEqual(sdk.call_args.kwargs["http_options"].retry_options.attempts, 1)
         error = RuntimeError("private upstream payload")
         error.code = 429

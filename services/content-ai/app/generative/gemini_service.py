@@ -103,6 +103,7 @@ class GeminiService:
                 response_json_schema=schema,
                 max_output_tokens=self.max_output_tokens,
                 temperature=0.2,
+                thinking_config=types.ThinkingConfig(thinking_level="LOW") if self.model.startswith("gemini-3") else None,
             ),
         )
         candidates = response.candidates or []
