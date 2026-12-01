@@ -1,6 +1,6 @@
 import { appOrigin } from "../../../../lib/public-origin";
 import { NextRequest, NextResponse } from "next/server";
-import { activityRoute, activityQuery, bodyLimit } from "../../../../lib/activity-policy";
+import { activityRoute, activityQuery, bodyLimit, draftRoute, generationRoute } from "../../../../lib/activity-policy";
 import { learningRoute } from "../../../../lib/learning-policy";
 import { progressResource, progressQuery } from "../../../../lib/progress-policy";
 import { cookieSettings, isAllowedMutation, isAllowedRoute } from "../../../../lib/session-policy";
@@ -19,8 +19,11 @@ async function handle(request: NextRequest, context: Context) {
   const path = (await context.params).path.join("/");
   const progress = request.method === "GET" ? progressResource(path) : undefined;
   const learning = learningRoute(request.method, path);
-  if (!progress && !learning && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
+  const draft = draftRoute(request.method, path);
+  const generation = generationRoute(request.method, path);
+  if (!progress && !learning && !draft && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
   if (learning && request.nextUrl.searchParams.size) return failure(400, "VALIDATION", "La consulta de aprendizaje no admite parámetros.");
+  if (draft && request.nextUrl.searchParams.size) return failure(400, "VALIDATION", "La ruta de borradores no admite parámetros de consulta.");
   const query = progress ? progressQuery(progress, request.nextUrl.searchParams) : activityQuery(path, request.nextUrl.searchParams);
   if (!query) return failure(400, "VALIDATION", "Parámetros de consulta inválidos.");
   const mutation = request.method !== "GET";
@@ -75,7 +78,7 @@ async function handle(request: NextRequest, context: Context) {
     const upstream = await fetch(`${process.env.CORE_API_URL}/api/v1/${path}${query.size ? `?${query}` : ""}`, {
       method: request.method,
       headers: { "Content-Type": "application/json", ...(!publicRoute ? { Authorization: `Bearer ${token}` } : {}) },
-      body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000),
+      body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(generation ? 35_000 : 10_000),
     });
     const data = upstream.status === 204 ? {} : await upstream.json();
     if (path === "auth/login" && upstream.ok && data.mfaRequired === true) {
@@ -103,14 +106,20 @@ async function handle(request: NextRequest, context: Context) {
     }
     const response = NextResponse.json(data, { status: upstream.status === 204 ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } });
     if ((progress || learning) && upstream.status === 503) response.headers.set("Retry-After", "1");
+    const retry = upstream.headers.get("Retry-After");
+    if (draft && retry && /^[1-9][0-9]?$/.test(retry)) response.headers.set("Retry-After", retry);
     if ((path === "auth/refresh" && upstream.status === 401) || (upstream.ok && ["auth/logout", "users/me/sessions/revoke-all", "users/me/mfa/disable", "users/me/mfa/recovery-codes", "auth/password-reset/complete"].includes(path))) {
       for (const name of [sessionName(), refreshName(), challengeName()]) response.cookies.set(name, "", { ...cookieSettings(secureCookie()), maxAge: 0 });
     }
     return response;
-  } catch { return failure(503, "SERVICE_UNAVAILABLE", "SIARE no está disponible. Vuelve a intentarlo en unos segundos."); }
+  } catch {
+    if (generation) return failure(504, "GENERATION_UNCONFIRMED", "No se recibió el resultado. Consulta el borrador o reintenta con la misma solicitud.");
+    return failure(503, "SERVICE_UNAVAILABLE", "SIARE no está disponible. Vuelve a intentarlo en unos segundos.");
+  }
 }
 
 export const GET = handle;
 export const POST = handle;
 export const PATCH = handle;
+export const PUT = handle;
 export const DELETE = handle;

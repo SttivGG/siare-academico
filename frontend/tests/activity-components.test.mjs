@@ -52,8 +52,8 @@ test('DT-02: only valid evaluation dates render, consistently in America/Bogota'
   const html = renderToStaticMarkup(React.createElement(EvaluationView, { result: { ...result, occurredAt: '2026-11-20T02:30:00Z' } }));
   assert.match(html, /19\/11\/2026/);
 });
-test('an empty bank starts with publication disabled and no automatic-generation promise', () => {
+test('an empty manual bank starts with publication disabled', () => {
   owner();
   const html = renderToStaticMarkup(React.createElement(ActivityBankEditor, { subjectId: 'subject', document: null, onCreated() {} }));
-  assert.match(html, /pendiente de integración con ML/); assert.match(html, /disabled=""[^>]*>Crear Quiz revisado/);
+  assert.match(html, /crear una actividad manual/); assert.match(html, /disabled=""[^>]*>Crear Quiz revisado/);
 });

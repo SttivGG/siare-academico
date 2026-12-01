@@ -57,7 +57,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function requireValue(condition: unknown): asserts condition { if (!condition) throw new Error('Formato de recuperación inválido.'); }
 function strings(value: unknown, max: number) { requireValue(!!value && typeof value === 'object' && !Array.isArray(value)); requireValue(Object.entries(value).length <= 625 && Object.entries(value).every(([k, v]) => k.length <= 64 && typeof v === 'string' && v.length <= max)); }
 function validateSnapshot(s: Snapshot) {
-  requireValue(s && s.version === RECOVERY_VERSION && Number.isFinite(s.editedAt) && s.editedAt <= Date.now() && s.editedAt + MAX_AGE > Date.now() && ['sources', 'learning', 'study'].includes(s.panel) && ['reading', 'catalog', 'bank', 'attempt'].includes(s.tool));
+  requireValue(s && s.version === RECOVERY_VERSION && Number.isFinite(s.editedAt) && s.editedAt <= Date.now() && s.editedAt + MAX_AGE > Date.now() && ['sources', 'learning', 'study'].includes(s.panel) && ['reading', 'catalog', 'bank', 'attempt', 'generate'].includes(s.tool));
   requireValue(s.sourceId === null || uuid.test(s.sourceId)); requireValue(s.selectedActivity === null || uuid.test(s.selectedActivity));
   requireValue(s.receipts && typeof s.receipts === 'object' && !Array.isArray(s.receipts) && Object.keys(s.receipts).length <= 100 && Object.entries(s.receipts).every(([id, attempt]) => uuid.test(id) && typeof attempt === 'string' && uuid.test(attempt)));
   requireValue(s.drafts && typeof s.drafts === 'object' && !Array.isArray(s.drafts) && Object.keys(s.drafts).length <= 100);

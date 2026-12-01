@@ -71,7 +71,7 @@ export function ActivityBankEditor({ subjectId, document, onCreated }: { subject
     } catch { setError('Corrige el JSON antes de añadir una entrada.'); }
   }
   return <form className="bank-editor form-stack" onSubmit={publish} aria-busy={pending}>
-    <h3>Preparar banco</h3><p className="hint">Escribe o importa preguntas y palabras estructuradas. La generación automática desde PDF, Word o diapositivas está pendiente de integración con ML.</p>
+    <h3>Preparar banco</h3><p className="hint">Escribe o importa preguntas y palabras estructuradas para crear una actividad manual.</p>
     <p className="source-note">{document ? `Fuente READY: ${document.originalFilename}` : 'Sin documento asociado. Puedes usar un banco revisado con fuentes externas.'}</p>
     {document && !fragments && !sourceError && <p role="status">Cargando texto de la fuente para verificar las citas…</p>}
     {sourceError && <p className="notice error" role="alert">{sourceError}<button type="button" className="button secondary" onClick={() => setSourceRetry(sourceRetry + 1)}>Reintentar texto</button></p>}

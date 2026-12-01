@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseBank, validateGeneration, normalize, crosswordAnswers, freezeSubmission } from '../src/lib/activities.ts';
-import { activityRoute, activityQuery, bodyLimit } from '../src/lib/activity-policy.ts';
+import { activityRoute, activityQuery, bodyLimit, draftRoute, generationRoute } from '../src/lib/activity-policy.ts';
 
 const subject = '678e45e5-10d2-4c9d-b13b-923418257748';
 const source = { reference: 'Página 1', fragmentIndex: 0, quote: 'La respuesta es cuatro.' };
 const question = { id: 'q1', prompt: 'Dos más dos', options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }], correctOptionId: 'a', explanation: 'Suma revisada.', topic: 'Repaso', source };
 const draft = () => ({ validated: true, questions: [structuredClone(question)], words: [] });
+test('only the authorized draft operations reach Spring and only generation has the extended deadline', () => {
+  const generate = `subjects/${subject}/activity-drafts`;
+  const item = `activity-drafts/${subject}`;
+  for (const [method, path] of [['POST', generate], ['GET', item], ['PUT', item], ['POST', item + '/publish']])
+    assert.equal(draftRoute(method, path), true);
+  for (const [method, path] of [['GET', generate], ['POST', item], ['DELETE', item], ['POST', 'internal/v1/activity-bank-drafts']])
+    assert.equal(draftRoute(method, path), false);
+  assert.equal(generationRoute('POST', generate), true);
+  assert.equal(generationRoute('POST', item + '/publish'), false);
+  assert.equal(bodyLimit('PUT', item), 2 * 1024 * 1024);
+});
 test('only the five authorized H3 routes and methods are admitted', () => {
   for (const [method, path] of [['POST', `subjects/${subject}/activities`], ['GET', `subjects/${subject}/activities`], ['GET', `activities/${subject}`], ['POST', `activities/${subject}/submissions`], ['GET', `activities/${subject}/submissions/${subject}`]]) assert.equal(activityRoute(method, path), true);
   for (const [method, path] of [['GET', `activities/${subject}/submissions`], ['DELETE', `activities/${subject}`], ['PATCH', `subjects/${subject}/activities`], ['POST', 'activities/../../admin'], ['GET', `activities/${'-'.repeat(36)}`], ['GET', `activities/${subject}/answer-key`]]) assert.equal(activityRoute(method, path), false);

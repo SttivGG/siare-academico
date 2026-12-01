@@ -9,6 +9,7 @@ import { ActivityPlayer, EvaluationView } from './activity-player';
 import { useAcademic } from './academic-provider';
 import { AdaptiveLearning } from './adaptive-learning';
 import { AcademicReading } from './academic-reading';
+import { GeminiDraftEditor } from './gemini-draft-editor';
 
 export function ActivityPanel({ subjectId, archived, document, onResult, onActivity }: { subjectId: string; archived: boolean; document: DocumentSource | null; onResult: (result: Evaluation) => void; onActivity: (activity: Activity) => void }) {
   const { state, controller } = useAcademic(subjectId);
@@ -32,6 +33,8 @@ export function ActivityPanel({ subjectId, archived, document, onResult, onActiv
   const panelRef = useRef<HTMLElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const [invalidIds, setInvalidIds] = useState(false);
+  const [openedGeneration, setOpenedGeneration] = useState(false);
+  useEffect(() => { if (tab === 'generate') setOpenedGeneration(true); }, [tab]);
   function focusPlayer() { requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('.activity-player > h3')?.focus()); }
   const load = useCallback(async (next?: string) => {
     if (listBusy.current) return;
@@ -72,10 +75,15 @@ export function ActivityPanel({ subjectId, archived, document, onResult, onActiv
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo consultar el intento.'); requestAnimationFrame(() => errorRef.current?.focus()); }
     finally { lookupBusy.current = false; setBusy(false); }
   }
-  return <section ref={panelRef} className="activities-panel" aria-labelledby="activities-title"><h2 id="activities-title">{tab === 'reading' ? 'Lectura documental' : tab === 'bank' ? 'Banco manual' : tab === 'attempt' ? 'Tus intentos' : 'Actividades'}</h2>
+  return <section ref={panelRef} className="activities-panel" aria-labelledby="activities-title"><h2 id="activities-title">{tab === 'reading' ? 'Lectura documental' : tab === 'bank' ? 'Banco manual' : tab === 'generate' ? 'Generar con Gemini' : tab === 'attempt' ? 'Tus intentos' : 'Actividades'}</h2>
     {archived && <p className="notice">Materia archivada: puedes consultar actividades y resultados guardados.</p>}
     {error && <p ref={errorRef} tabIndex={-1} role="alert" className="notice error">{error}</p>}
     {tab === 'bank' && !archived && <ActivityBankEditor subjectId={subjectId} document={document} onCreated={value => { controller.open(value); setCatalogExpanded(false); setActivityId(value.activityId); setTab('catalog'); onActivity(value); void load(); }} />}
+    {!archived && (tab === 'generate' || openedGeneration) && <div hidden={tab !== 'generate'}>
+      <GeminiDraftEditor subjectId={subjectId} userId={controller.userId} documentId={document?.documentId} onOpen={value => {
+        controller.open(value); setCatalogExpanded(false); setActivityId(value.activityId); onActivity(value); void load(); focusPlayer();
+      }} />
+    </div>}
     {tab === 'catalog' && <>
       <details className="catalog-picker" open={!activity || catalogExpanded} onToggle={event => setCatalogExpanded(event.currentTarget.open)}><summary>{activity ? 'Cambiar actividad' : 'Explorar catálogo'}</summary>
       <div className="document-toolbar"><h3>Tu catálogo</h3><button className="button subtle" disabled={busy} onClick={() => void load()}>Actualizar catálogo</button></div>

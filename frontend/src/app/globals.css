@@ -197,6 +197,10 @@ progress[value]::-moz-progress-bar { background: var(--accent); border-radius: v
 .editor-numbers { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
 .bank-review { background: var(--nexo-mint); padding: 1rem; border-radius: 16px; overflow-wrap: anywhere; }.bank-review article { border-bottom: 1px solid var(--color-border); padding: 1rem 0; }
 .review-checkbox { display: flex; align-items: start; margin-top: 1rem; }.review-checkbox input { width: 20px; flex-shrink: 0; }
+.gemini-documents { display: grid; max-block-size: 18rem; overflow: auto; }
+.gemini-choice { display: flex; gap: .65rem; align-items: center; min-block-size: 3rem; overflow-wrap: anywhere; }
+.gemini-choice input { flex: 0 0 auto; inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--accent); }
+.gemini-choice span { min-inline-size: 0; }
 .crossword-scroll { max-width: 100%; overflow: auto; border-radius: 8px; padding: .4rem; background: var(--nexo-blue); }
 .crossword-grid { display: grid; gap: 2px; width: max-content; }
 .crossword-cell { position: relative; width: 2.8rem; height: 2.8rem; }
