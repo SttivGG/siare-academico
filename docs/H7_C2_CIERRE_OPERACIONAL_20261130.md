@@ -2,7 +2,7 @@
 
 30 de noviembre de 2026 · America/Bogota
 
-**Dictamen al cierre de la segunda ventana de ensayo: NO-GO.** La restauración, la idempotencia de los esquemas, el acceso interno de Express con Redis y la recuperación de la instalación habitual quedaron comprobados. Quedan pendientes la entrega, la reconciliación, la resiliencia y Sorvo autenticado con motores reales.
+**Dictamen final: GO para la activación selectiva.** La revisión `b2ca5f07b24e8ec8e005075fb566dad0b39b59ee` pasó el ensayo completo con motores reales. Los 172 eventos del respaldo y los siete intentos sintéticos quedaron reconciliados. La instalación habitual opera con sus nueve contenedores e imágenes originales. La activación requiere la autorización posterior establecida para esa instalación.
 
 Fuentes de continuidad: H7-A en el worktree principal, [H7-B](H7_B_RECUPERACION_OPERACIONAL_20261130.md) y [H7-C](H7_C_INTEGRACION_PROGRESO_ANALITICA_20261130.md). Rama `feature/h7-operational-integration`, worktree `.worktrees/h7-operational`. Base de main `7be9bb59f10e3b0149978b9d391825120209d843`. Implementaciones e informes previos en `79376dc`, `e697068`, `0ee8b92` y `b2ca5f0`.
 
@@ -116,6 +116,67 @@ Spring y Next candidatos se iniciaron con salud y el relay de 3138 devolvió `UP
 
 Se corrigió la URL base de los contextos de Chrome y se probó la resolución de una ruta relativa con un GET de salud. También se ajustó el caso Playwright existente para enviar en login únicamente correo y contraseña, conforme al contrato estricto de Spring. El monitor ahora dispone de una segunda lectura de memoria desde el contenedor Redis aislado y registra sus muestras sin omitir los criterios de aborto. La copia restaurada retiene sus esquemas verificados para reanudar.
 
+## Reanudación y reconciliación del backlog
+
+La tercera ventana reutilizó los volúmenes y el esquema ya comprobados. Se validaron la identidad de los motores, las lecturas de continuidad y la línea base de 172 `PENDING`. Después se habilitó el dispatcher únicamente en Spring del proyecto de recuperación. El outbox drenó a cero antes de crear cuentas e intentos sintéticos.
+
+| Control sobre el backlog restaurado | Resultado |
+| --- | --- |
+| MySQL/outbox | 172 `DELIVERED`, 0 `PENDING` |
+| Cassandra | 172 reclamaciones de evento, 172 intentos, 172 acuses de progreso, 172 acuses de analítica, 172 proyecciones y 172 marcadores. Se observaron 276 generaciones de caché. |
+| ClickHouse | 172 filas físicas, 172 elegibles y 172 eventos únicos |
+| Conjuntos de `eventId` | Cero faltantes y cero extras para las reclamaciones de Cassandra, los intentos de Cassandra y los eventos elegibles de ClickHouse |
+| Contenido | Cero diferencias. Contrato de 12 campos, marcas de tiempo, notas y duraciones contrastados por evento. Suma de notas 128 y duración total 234.395 ms, iguales en MySQL y ClickHouse lógico. |
+| Proyecciones de progreso | Cero diferencias por estudiante, materia y actividad en conteo, marcador, mejor nota, última nota e ID del último intento |
+
+| Latencia observada, muestra de 172 | Mínimo | p50 | p95 | Máximo |
+| --- | ---: | ---: | ---: | ---: |
+| Ocurrencia → acuse MySQL, ms | 822.156.502,445 | 908.631.241,522 | 996.554.344,460 | 996.960.763,551 |
+| Registro Cassandra → primera ingesta ClickHouse, ms | 18 | 1.262 | 3.428 | 3.635 |
+
+La primera serie incluye el tiempo acumulado desde que se evaluaron los intentos históricos. El despacho conservó los identificadores originales. La consulta de cotejo corrigió el escape adicional con que `cqlsh` representa el JSON anidado antes de comparar los datos durables. La evidencia agregada está en `.cache/h7c2/reconciliation-backlog.json`.
+
+## Idempotencia, persistencia y endpoints
+
+- Doce reenvíos concurrentes del mismo evento sintético recibieron 200 y el mismo intento. Reenviar el `eventId` con otra duración devolvió 409. El indicador siguió en un intento, calificación 1 y duración 95.000 ms.
+- Se reiniciaron los motores y las aplicaciones aisladas usando sus contenedores existentes. Después del reinicio se comprobó `DELIVERED` en MySQL, el mismo agregado y las mismas generaciones durables en Cassandra.
+- Spring directo y BFF devolvieron los mismos indicadores con la cuenta sintética. Una ventana UTC de un milisegundo incluyó su extremo inicial y la ventana anterior excluyó el mismo extremo como límite superior.
+
+## Resiliencia y autorización
+
+| Contingencia ejecutada en recuperación | Resultado |
+| --- | --- |
+| Redis detenido | Se observaron aciertos antes del corte y lecturas desde las fuentes durante el corte. Un intento nuevo avanzó las dos generaciones en Cassandra. Al reconectar, el agregado actualizado fue 2 intentos, promedio 0,5 y 100.000 ms. La mejor nota permaneció en 1 y la última fue 0. |
+| Express detenido | El intento nuevo permaneció `PENDING` con reintentos. BFF devolvió 503 con `Retry-After: 1`. Sorvo ofreció reintentar y volvió a mostrar el progreso tras arrancar Express. El dispatcher entregó el mismo evento. |
+| ClickHouse detenido | Spring marcó la entrega y Cassandra confirmó progreso, con `analytics_confirmed_at` pendiente. Indicadores devolvió 503 y Sorvo ofreció reintentar. Al arrancar ClickHouse, se confirmó la ingesta y el reintento mostró el promedio. |
+| Autorización | La consulta anónima recibió 401 y otra cuenta autenticada recibió 403 en progreso e indicadores del estudiante original. La materia vacía de la cuenta autorizada conservó `NO_DATA`. |
+
+Después de las contingencias quedaron 176 entregas, reclamaciones, intentos, acuses de progreso y acuses analíticos. ClickHouse tenía 176 filas físicas y 176 eventos únicos. Se cotejaron 174 proyecciones y 176 marcadores con cero diferencias. La duración total fue 344.895 ms y la suma de notas 131 en ambos extremos. La evidencia está en `.cache/h7c2/reconciliation-final.json`, `.cache/h7c2/sorvo-503-progreso.png` y `.cache/h7c2/sorvo-503-indicadores.png`.
+
+## Sorvo con motores reales
+
+Chrome y Playwright ejecutaron dos casos autenticados en `http://127.0.0.1:3138`, a 1440×1000 y 375×812. Ambos navegaron a `/inicio`, cambiaron de materia y de intervalo, comprobaron el límite de 31 días y midieron que la página cabía en el ancho disponible. En las dos vistas, la materia con datos mostró un intento, 100 % de mejor nota, última nota y promedio, y 1 min 35 s de duración. La materia vacía mostró `NO_DATA`. Las capturas de escritorio y móvil usan solo cuentas y materias sintéticas.
+
+Se suspendió temporalmente el dispatcher aislado para una prueba de ingesta pendiente. MySQL conservó el intento en `PENDING`, Spring y BFF devolvieron `PENDING_INGESTION` y Sorvo mostró el aviso de actualización pendiente. Tras reactivar el dispatcher, el intento se entregó. Los dos cortes de la sección anterior también verificaron reintentos efectivos desde Sorvo.
+
+| Captura | SHA-256 |
+| --- | --- |
+| `.cache/playwright-results/progress-dashboard-reads-p-8c5b5-cted-subject-and-UTC-period-desktop/sorvo-progreso.png` | `D2A50DFC2EC7C878317EDB2B51A7A3271E8D9B53591522404CFB4D40080815DB` |
+| `.cache/playwright-results/progress-dashboard-reads-p-8c5b5-cted-subject-and-UTC-period-mobile/sorvo-progreso.png` | `9B505BECF7D2C128F97DE88239C03902154086B6A0FDD840E6150EA9DB7252D2` |
+| `.cache/h7c2/sorvo-pending-ingestion.png` | `531C406DD8D010401BE6953B1838EC6CF5E06870D0F6962E8AB4B8CF004C5471` |
+| `.cache/h7c2/sorvo-503-progreso.png` | `58626F2C9AE51240AB4B9CD62A7C578F19103969FC2B5D2FBB728F15FE54A1EC` |
+| `.cache/h7c2/sorvo-503-indicadores.png` | `A2565F3138678AD227CFBA081A3777C87F9E556C839264E5F946E8FB87384BC3` |
+
+`.cache/h7c2/reconciliation-post-browser.json` registra al cierre 179 `DELIVERED` y 0 `PENDING`, con 179 reclamaciones, 179 intentos, 179 acuses de cada clase, 177 proyecciones, 179 marcadores y 286 generaciones en Cassandra. ClickHouse tiene 179 filas físicas y 179 eventos únicos. Los tres conjuntos cotejados tienen cero faltantes y cero extras. La suma de notas 134 y la duración 629.895 ms coinciden, con cero diferencias de contenido o proyección. Los siete intentos añadidos durante el ensayo se conservan en los volúmenes de recuperación.
+
+## Cierre y capacidad final
+
+La ventana de reanudación registró 107 muestras entre las 21:07:06 y las 21:16:30 de Bogotá. Los mínimos fueron 298.216 KiB de memoria libre en Windows, 2.708.880 KiB disponibles en Docker y 21.495.246.848 bytes libres en C:. La instalación original recuperó sus healthchecks antes de las 21:18. El cierre midió 20,01 GiB libres en C: y 83,73 GiB en D:, con 1.025.272 KiB de memoria libre en Windows y 2.832.020 KiB disponibles en Docker.
+
+Se cotejaron los IDs e imágenes originales de los nueve servicios. Pasaron `Test-Siare.ps1`, Chrome en 3100 y las consultas de salud de 3100 y 8180 con HTTP 200 y `UP`. MySQL habitual conservó sus 172 eventos `PENDING` y los cinco checksums Flyway. El worktree principal conserva el estado previo y el historial de main y los PR quedan fuera de la entrega.
+
+Los nueve contenedores de recuperación se conservaron detenidos y con `OOMKilled=false`. `siare-h7c-recovery_data` y `siare-h7c-recovery_edge` quedaron registradas como internas, con los volúmenes separados. Prefijos de los IDs de recuperación al cierre, por servicio: MySQL `61bfd193f9b9`, MongoDB `03e439f2496f`, Cassandra `f5ee26e8427f`, Redis `3228cdc3aa89`, ClickHouse `22ce1e011228`, Flask `0029eb048f61`, Express `ae71bc609e80`, Spring `80aa26f09288` y Next `a8ea393f5869`. El archivo privado de recuperación vuelve a tener `PROGRESS_DELIVERY_ENABLED=false` para el siguiente arranque mediante Compose.
+
 ## Activación selectiva y reversión
 
 Procedimiento reservado para una autorización posterior y un candidato con dictamen GO. Ejecutar desde la raíz habitual. Conservar el respaldo frío verificado y los registros del estado de corte. Repetir el inventario de versiones, la propiedad de volúmenes y el control habitual antes de cambiar servicios. Si las imágenes, los archivos Compose, los montajes o el historial Flyway difieren de lo ensayado, revisar antes de activar.
@@ -181,12 +242,44 @@ $schema = Join-Path $wt 'scripts/Initialize-SiareProgressSchema.ps1'
 & $schema -EnvPath $releaseEnv
 & $schema -EnvPath $releaseEnv -Apply -Confirm:$false
 Invoke-CheckedCompose $deploy ($up + 'progress-api')
-# Comprobar autenticación de Express y acceso a Cassandra, ClickHouse y Redis.
+$progressId = docker compose @deploy ps -q progress-api
+if ($LASTEXITCODE -ne 0 -or !$progressId) { throw 'Express no identificado' }
+$checkProgress = @'
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+(async () => {
+  const root = 'http://127.0.0.1:3001/internal/v1';
+  const baseHeaders = { 'x-request-id': randomUUID() };
+  const send = (path, headers) => fetch(root + path, { headers, signal: AbortSignal.timeout(8000) });
+  assert.equal((await send('/cache/metrics', baseHeaders)).status, 401);
+  const headers = { ...baseHeaders, authorization: 'Bearer ' + process.env.PROGRESS_SERVICE_TOKEN };
+  const metrics = await send('/cache/metrics', headers);
+  assert.equal(metrics.status, 200);
+  assert.equal((await metrics.json()).redisReady, true);
+  const subject = randomUUID();
+  const scope = '/students/' + randomUUID();
+  const to = new Date();
+  const from = new Date(+to - 86400000);
+  const filters = new URLSearchParams({ subjectId: subject, from: from.toISOString(), to: to.toISOString() });
+  assert.equal((await send(scope + '/progress?subjectId=' + subject, headers)).status, 200);
+  assert.equal((await send(scope + '/indicators?' + filters, headers)).status, 200);
+})().catch(() => process.exit(1));
+'@
+docker exec $progressId node -e $checkProgress
+if ($LASTEXITCODE -ne 0) { throw 'Express, autenticación o dependencia sin confirmar' }
 Invoke-CheckedCompose $deploy ($up + 'core-api')
-# Confirmar las lecturas de Spring con el dispatcher aún apagado.
+if ((Invoke-RestMethod 'http://127.0.0.1:8180/health' -TimeoutSec 10).status -ne 'UP') {
+    throw 'Spring no está UP'
+}
+# Confirmar lecturas autenticadas de la cuenta autorizada de la ventana.
 Set-Delivery $true
 Invoke-CheckedCompose $deploy ($up + 'core-api')
-# Reconciliar los eventos y sus confirmaciones antes de exponer el panel.
+$mysqlId = docker compose @deploy ps -q mysql
+if ($LASTEXITCODE -ne 0 -or !$mysqlId) { throw 'MySQL no identificado' }
+$statusQuery = 'SELECT status,COUNT(*) FROM academic_attempt_outbox GROUP BY status ORDER BY status;'
+docker exec $mysqlId sh -ec 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --protocol=TCP -h127.0.0.1 -u"$MYSQL_USER" -D"$MYSQL_DATABASE" --batch -e "$1"' query $statusQuery
+if ($LASTEXITCODE -ne 0) { throw 'Outbox no comprobado' }
+# Reconciliar los conjuntos de eventos y sus confirmaciones antes de exponer el panel.
 Invoke-CheckedCompose $deploy ($up + 'frontend')
 & (Join-Path $wt 'scripts/Test-Siare.ps1') -InstallationRoot $habitual
 ```
@@ -204,4 +297,6 @@ foreach ($service in @('progress-api','core-api','frontend')) {
 
 ## Cambios locales
 
-El commit `e24cfbe16c82825eeaa312465d5b9c2230d58ab6` permite especificar una raíz de instalación y un directorio de respaldo vacío con ACL preconfigurada. El control original creaba el destino bajo un padre con permisos de lectura heredables para otros usuarios autenticados. El ajuste mantiene los valores por defecto de los llamadores existentes. Se usó la nueva ruta en la copia real. El commit `d176b5059d7b8c5e18cd0dbff36d8b8db1aa68d3` contiene el ajuste de ClickHouse. Los ayudantes de ensayo y las evidencias agregadas se guardan bajo `.cache/h7c2`. El respaldo, la configuración privada y los registros de ventana están bajo `.local`, con acceso protegido. Ambas rutas están excluidas de Git.
+El commit `e24cfbe16c82825eeaa312465d5b9c2230d58ab6` permite especificar una raíz de instalación y un directorio de respaldo vacío con ACL preconfigurada. El control original creaba el destino bajo un padre con permisos de lectura heredables para otros usuarios autenticados. El ajuste mantiene los valores por defecto de los llamadores existentes. Se usó la nueva ruta en la copia real. El commit `d176b5059d7b8c5e18cd0dbff36d8b8db1aa68d3` contiene el ajuste de ClickHouse. `ee99a13` registra la primera ventana y `e41e3e8` registra los esquemas y la corrección del login Playwright. El commit del cierre se consulta con `git log -1 -- docs/H7_C2_CIERRE_OPERACIONAL_20261130.md`.
+
+Los ayudantes de ensayo y las evidencias agregadas se guardan bajo `.cache/h7c2` y `.cache/playwright-results`. El respaldo, la configuración privada y los registros de ventana están bajo `.local`, con acceso protegido. Estas rutas están excluidas de Git.
