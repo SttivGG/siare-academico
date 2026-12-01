@@ -318,3 +318,31 @@ Se verificaron el respaldo frío, la identidad de la instalación habitual, los 
 | Next.js | `597955876c9a` | `c67d08bd4d4e` | `siare-h7c-rollback-frontend:20261201T125637` |
 
 MySQL, MongoDB, Cassandra, Redis, ClickHouse y Flask conservan los IDs e imágenes del inventario original. El registro pertenece a `feature/h7-operational-integration`. El punto de reanudación es la verificación autenticada de Spring con una cuenta que tenga intentos registrados, tras volver a levantar Express y Spring con el dispatcher apagado.
+
+## Activación definitiva de H7-C en la instalación habitual
+
+1 de diciembre de 2026 · America/Bogota. Activación desde `c37aec1` en `feature/h7-operational-integration`, proyecto Compose `siare-academico`. Se reutilizaron las tres imágenes candidatas de revisión OCI `b2ca5f07b24e8ec8e005075fb566dad0b39b59ee` y se verificaron los esquemas aditivos existentes por lectura de metadatos.
+
+El registro oficial creó una cuenta estudiantil con el rol `USER` de SIARE. La cuenta inició sesión y creó una materia sintética, un Quiz y un Crucigrama. MySQL confirmó los dos intentos evaluados al 100 % y sus eventos pendientes. Tras desplegar Express y Spring con el dispatcher apagado, las lecturas de progreso e indicadores dieron `401` sin sesión y `200 PENDING_INGESTION` con sesión.
+
+| Control posterior al despacho | Resultado |
+| --- | --- |
+| MySQL y outbox | 174 intentos y 174 eventos entregados, incluidos los dos sintéticos. Cero pendientes, leases o intentos sin outbox. |
+| Cassandra | 174 reclamaciones, 174 intentos, 174 acuses de progreso, 174 acuses analíticos y 174 marcadores de proyección. |
+| ClickHouse | 174 filas físicas, 174 eventos únicos y 174 elegibles. |
+| Reconciliación | Cero IDs faltantes o adicionales, diferencias de contenido o diferencias de proyección. La suma de notas fue 130 y la duración total 394.395 ms en MySQL y ClickHouse. |
+| Redis | `redisReady=true`, aciertos e invalidaciones en las dos vistas. Cassandra registró 278 generaciones de caché. |
+| API autenticada | Spring y el BFF devolvieron dos actividades con progreso, dos intentos, 100 % de promedio y 160.000 ms en la materia sintética. |
+| Sorvo en 3100 | Chrome pasó en escritorio (1440 × 950) y móvil (375 × 812). Verificó inicio de sesión por formulario, materias, catálogo, reproductores de Quiz y Crucigrama, lectura de las evaluaciones guardadas, progreso e indicadores. Ambos tamaños mostraron los dos intentos y el promedio de 100 % sin desbordamiento horizontal. |
+
+| Servicio | Contenedor | Imagen efectiva |
+| --- | --- | --- |
+| Express | `d36b07136c88` | `fd550842815e` |
+| Spring | `91aa60ca1750` | `4b77b4654a5f` |
+| Sorvo | `2e1399239de9` | `8f6846eaf227` |
+
+Los cinco motores de datos y Flask conservan los IDs del inventario original. Se verificaron los nueve servicios `healthy`, la continuidad de MySQL y MongoDB, los checksums de Flyway V1–V5, `.env`, el montaje MFA y el volumen persistente de JWT. El respaldo y las tres imágenes de reversión permanecen disponibles. Recovery quedó detenido.
+
+La instalación habitual guarda el modelo en `.local/active-deployment.json` y los archivos Compose y de entorno en `.local/deployment-h7c` con ACL privada. `Start-Siare.ps1` aplica el modelo activo, comprueba los tres IDs aprobados y deshabilita la compilación y descarga de imágenes para ese modelo. La ejecución sin argumentos pasó `Test-Siare.ps1` y conservó las imágenes y los IDs de los nueve contenedores. Ante una reversión crítica, desactivar el manifiesto activo antes de ejecutar la acción `Rollback` de `Activate-H7C.ps1` para evitar una reactivación mediante el arranque oficial. Las credenciales sintéticas están cifradas localmente con DPAPI.
+
+El inventario final, la reconciliación y las capturas de Chrome están en `.local/h7c-final` de la instalación habitual. H7-C queda cerrado y preparado para H7-D.

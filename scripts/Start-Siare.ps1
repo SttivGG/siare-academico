@@ -11,6 +11,7 @@ Assert-SiareExclusiveVolumes
 & (Join-Path $PSScriptRoot 'Initialize-SiareInfrastructure.ps1')
 & (Join-Path $PSScriptRoot 'Initialize-SiareKeys.ps1')
 Test-SiareComposeFiles
+Assert-SiareDeploymentImages
 
 # Existing SIARE containers may already own these ports; unrelated listeners must not be stopped.
 $existing = @(Invoke-SiareCompose ps --status running --quiet)
@@ -25,13 +26,16 @@ if ($existing.Count -eq 0) {
 $previousLimit = $env:COMPOSE_PARALLEL_LIMIT
 $env:COMPOSE_PARALLEL_LIMIT = '1'
 try {
-    if (!$SkipBuild) {
+    $imageArgs = @()
+    if ($null -ne $script:SiareActiveDeployment) {
+        $imageArgs = @('--no-build', '--pull', 'never')
+    } elseif (!$SkipBuild) {
         # Build one service at a time, including when Compose delegates to Bake.
         foreach ($service in @('core-api', 'content-ai', 'progress-api', 'frontend')) {
             Invoke-SiareCompose build $service
         }
     }
-    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @script:SiareDataServices
-    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @script:SiareAppServices
+    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @imageArgs @script:SiareDataServices
+    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @imageArgs @script:SiareAppServices
 } finally { $env:COMPOSE_PARALLEL_LIMIT = $previousLimit }
 & (Join-Path $PSScriptRoot 'Test-Siare.ps1')

@@ -28,6 +28,37 @@ function Invoke-SiareCompose {
 $script:SiareComposeArgs = @('--project-name', $script:SiareProject, '--project-directory', $script:SiareRoot,
     '--env-file', $script:SiareEnv, '--file', (Join-Path $script:SiareRoot 'compose.datos.yml'),
     '--file', (Join-Path $script:SiareRoot 'compose.apps.yml'))
+$script:SiareActiveDeployment = $null
+$activeDeploymentPath = Join-Path $script:SiareRoot '.local/active-deployment.json'
+if (Test-Path -LiteralPath $activeDeploymentPath) {
+    $script:SiareActiveDeployment = Get-Content -LiteralPath $activeDeploymentPath -Raw | ConvertFrom-Json
+    $deployment = $script:SiareActiveDeployment
+    $extraEnv = (Resolve-Path -LiteralPath (Join-Path $script:SiareRoot $deployment.envFile)).Path
+    $appCompose = (Resolve-Path -LiteralPath (Join-Path $script:SiareRoot $deployment.applicationCompose)).Path
+    $script:SiareComposeArgs = @('--project-name', $script:SiareProject, '--project-directory', $script:SiareRoot,
+        '--env-file', $script:SiareEnv, '--env-file', $extraEnv,
+        '--file', (Join-Path $script:SiareRoot 'compose.datos.yml'), '--file', $appCompose)
+    foreach ($file in $deployment.overrides) {
+        $script:SiareComposeArgs += @('--file', (Resolve-Path -LiteralPath (Join-Path $script:SiareRoot $file)).Path)
+    }
+}
+
+function Assert-SiareDeploymentImages {
+    if ($null -eq $script:SiareActiveDeployment) { return }
+    $modelJson = @(Invoke-SiareCompose config --no-interpolate --no-env-resolution --format json)
+    $model = ConvertFrom-Json -InputObject ($modelJson -join [Environment]::NewLine)
+    $images = $script:SiareActiveDeployment.images
+    foreach ($service in @('core-api', 'progress-api', 'frontend')) {
+        $expected = $images.$service
+        if ($expected -cnotmatch '^sha256:[0-9a-f]{64}$') { throw "Falta el ID de imagen aprobado para $service." }
+        $image = $model.services.$service.image
+        $observed = & docker image inspect --format '{{.Id}}' $image
+        if ($LASTEXITCODE -ne 0 -or $observed -cne $expected) {
+            throw "La imagen local de $service no coincide con el despliegue activo."
+        }
+    }
+}
+
 $script:SiareDataServices = @('mysql', 'mongo', 'cassandra', 'redis', 'clickhouse')
 $script:SiareAppServices = @('core-api', 'content-ai', 'progress-api', 'frontend')
 $script:SiareLegacyVolumes = @('mysql-data', 'mongo-data', 'mongo-config', 'cassandra-data', 'redis-data', 'jwt-keys')
