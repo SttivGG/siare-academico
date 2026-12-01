@@ -2,7 +2,7 @@
 
 30 de noviembre de 2026 · America/Bogota
 
-**Dictamen al cierre de la ventana ejecutada: NO-GO.** La restauración y la recuperación de la instalación habitual quedaron comprobadas. El cambio de memoria de ClickHouse pasó el control aislado. El ensayo de la cadena de progreso requiere una nueva ventana de la instalación habitual.
+**Dictamen al cierre de la segunda ventana de ensayo: NO-GO.** La restauración, la idempotencia de los esquemas, el acceso interno de Express con Redis y la recuperación de la instalación habitual quedaron comprobados. Quedan pendientes la entrega, la reconciliación, la resiliencia y Sorvo autenticado con motores reales.
 
 Fuentes de continuidad: H7-A en el worktree principal, [H7-B](H7_B_RECUPERACION_OPERACIONAL_20261130.md) y [H7-C](H7_C_INTEGRACION_PROGRESO_ANALITICA_20261130.md). Rama `feature/h7-operational-integration`, worktree `.worktrees/h7-operational`. Base de main `7be9bb59f10e3b0149978b9d391825120209d843`. Implementaciones e informes previos en `79376dc`, `e697068`, `0ee8b92` y `b2ca5f0`.
 
@@ -97,6 +97,24 @@ Se acotaron en recuperación los tamaños y el número de partes de las fusiones
 | Continuidad | Los nueve contenedores habituales y sus imágenes conservan los IDs de la tabla. El proyecto de recuperación queda detenido, con sus siete volúmenes. |
 
 La muestra de cierre de la ventana ejecutada fue de 20,05 GiB libres en C: y 83,73 GiB en D:. Windows tenía 850.644 KiB libres y Docker 2.654.532 KiB `MemAvailable`. El ensayo completo simultáneo sigue sin margen suficiente. Se solicitó una nueva ventana explícita, con el mismo plazo de aborto, arranque escalonado y registro separado de Windows, Docker y disco.
+
+## Segunda ventana de ensayo y esquemas
+
+Con la nueva autorización se comprobó otra vez el manifiesto, los siete archivos, el entorno privado, la copia de MFA y los IDs de las tres imágenes. El arranque escalonado dejó sanos los cinco motores de recuperación. Sus consultas coincidieron con la línea base, incluidos los cinco keyspaces de sistema de Cassandra, las 172 filas `PENDING` en MySQL y los conteos de ClickHouse de 0 filas y 0 eventos únicos.
+
+`Initialize-SiareProgressSchema.ps1` aplicó CQL 001–005 y SQL 001 dos veces. Los metadatos fueron idénticos entre aplicaciones. `.cache/h7c2/schema-metadata.jsonl` conserva el resultado agregado con SHA-256 `0B02F703561000D8C03F797815EB389986C81F886C9DA56588835114F67B2E4E`.
+
+| Motor | Metadatos observados |
+| --- | --- |
+| Cassandra 4.1.12 | `siare_progress` usa `NetworkTopologyStrategy`, `datacenter1:1` y escrituras durables. `event_claims` tiene PK `event_id uuid`. `attempts` tiene PK `attempt_id uuid`, con `recorded_at`, `progress_confirmed_at` y `analytics_confirmed_at` de tipo `timestamp`. |
+| Cassandra, proyecciones y caché | `progress_by_scope` particiona por `student_id uuid, subject_id uuid, bucket int` y agrupa por `row_kind int, activity_id text, attempt_id text`. Los contadores son `bigint` y las notas `double`. `cache_generations` particiona por estudiante y materia, agrupa por `cache_kind text` y guarda `generation uuid`. |
+| ClickHouse 26.8.36.3 | `recorded_at` e `ingested_at` quedaron como `Nullable(DateTime64(3, 'UTC'))`. `ingested_at` usa `if(recorded_at IS NULL, NULL, now64(3, 'UTC'))`. Se confirmó `PARTITION BY toYYYYMM(occurred_at)` y el orden por materia, estudiante, hora y evento. |
+
+Express pasó la prueba interna con el dispatcher apagado. Rechazó la consulta anónima con 401 y devolvió 200 con el token de recuperación para progreso, indicadores y métricas. Las métricas confirmaron `redisReady=true`.
+
+Spring y Next candidatos se iniciaron con salud y el relay de 3138 devolvió `UP`. El arnés de Chrome terminó antes del registro porque su contexto carecía de URL base para las rutas relativas de Playwright. El monitor también registró un fallo puntual de lectura de la memoria WSL. Se detuvo la recuperación y se comprobó la vuelta de los nueve contenedores originales, sus imágenes, los healthchecks, 3100, 8180 y Chrome. El dispatcher siguió apagado.
+
+Se corrigió la URL base de los contextos de Chrome y se probó la resolución de una ruta relativa con un GET de salud. También se ajustó el caso Playwright existente para enviar en login únicamente correo y contraseña, conforme al contrato estricto de Spring. El monitor ahora dispone de una segunda lectura de memoria desde el contenedor Redis aislado y registra sus muestras sin omitir los criterios de aborto. La copia restaurada retiene sus esquemas verificados para reanudar.
 
 ## Activación selectiva y reversión
 

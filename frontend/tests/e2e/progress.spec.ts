@@ -9,7 +9,8 @@ async function login(request: APIRequestContext, origin: string) {
     password: `Prueba aislada ${randomUUID()}`,
   };
   expect((await request.post('/api/bff/auth/register', { headers, data: credentials })).status()).toBe(201);
-  expect((await request.post('/api/bff/auth/login', { headers, data: credentials })).status()).toBe(200);
+  const { email, password } = credentials;
+  expect((await request.post('/api/bff/auth/login', { headers, data: { email, password } })).status()).toBe(200);
   return headers;
 }
 
