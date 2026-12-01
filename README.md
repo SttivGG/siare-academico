@@ -316,4 +316,4 @@ Inicio federado con Authorization Code + PKCE, identidades MySQL, estado efímer
 
 ## H5-D: borradores académicos
 
-Persistencia MySQL, revisión privada y publicación idempotente mediante H3 en rama de desarrollo. ML y creación HTTP continúan deshabilitados; V6 no se aplica a la instalación habitual sin autorización. Ver [ciclo de vida](docs/H5_D_BORRADORES.md) y [pruebas y preservación](docs/H5_D_VALIDACION_20261119.md).
+Persistencia MySQL, revisión privada y publicación idempotente mediante H3. H7-E conecta el borrador con la generación de Quiz y Crucigrama a partir de documentos autorizados y habilita el proveedor por configuración. [Integración H7-E](docs/H7_E_GENERACION_INTELIGENTE.md) · [Ciclo de vida H5-D](docs/H5_D_BORRADORES.md)
