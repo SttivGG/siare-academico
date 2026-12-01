@@ -1,6 +1,7 @@
 import { appOrigin } from "../../../../lib/public-origin";
 import { NextRequest, NextResponse } from "next/server";
 import { activityRoute, activityQuery, bodyLimit } from "../../../../lib/activity-policy";
+import { learningRoute } from "../../../../lib/learning-policy";
 import { progressResource, progressQuery } from "../../../../lib/progress-policy";
 import { cookieSettings, isAllowedMutation, isAllowedRoute } from "../../../../lib/session-policy";
 import { secureCookie, sessionName, refreshName, challengeName } from "../../../../lib/server-session";
@@ -17,7 +18,9 @@ function failure(status: number, code: string, message: string) {
 async function handle(request: NextRequest, context: Context) {
   const path = (await context.params).path.join("/");
   const progress = request.method === "GET" ? progressResource(path) : undefined;
-  if (!progress && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
+  const learning = learningRoute(request.method, path);
+  if (!progress && !learning && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
+  if (learning && request.nextUrl.searchParams.size) return failure(400, "VALIDATION", "La consulta de aprendizaje no admite parámetros.");
   const query = progress ? progressQuery(progress, request.nextUrl.searchParams) : activityQuery(path, request.nextUrl.searchParams);
   if (!query) return failure(400, "VALIDATION", "Parámetros de consulta inválidos.");
   const mutation = request.method !== "GET";
@@ -63,7 +66,7 @@ async function handle(request: NextRequest, context: Context) {
     body = JSON.stringify({ challengeToken, ...(typeof input.code === "string" ? { code: input.code } : {}) });
   }
   try {
-    if (!progress) {
+    if (!progress && !learning) {
       for (const key of ["limit", "offset"]) {
         const value = request.nextUrl.searchParams.get(key);
         if (value !== null && /^\d{1,6}$/.test(value)) query.set(key, value);
@@ -99,7 +102,7 @@ async function handle(request: NextRequest, context: Context) {
       return response;
     }
     const response = NextResponse.json(data, { status: upstream.status === 204 ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } });
-    if (progress && upstream.status === 503) response.headers.set("Retry-After", "1");
+    if ((progress || learning) && upstream.status === 503) response.headers.set("Retry-After", "1");
     if ((path === "auth/refresh" && upstream.status === 401) || (upstream.ok && ["auth/logout", "users/me/sessions/revoke-all", "users/me/mfa/disable", "users/me/mfa/recovery-codes", "auth/password-reset/complete"].includes(path))) {
       for (const name of [sessionName(), refreshName(), challengeName()]) response.cookies.set(name, "", { ...cookieSettings(secureCookie()), maxAge: 0 });
     }

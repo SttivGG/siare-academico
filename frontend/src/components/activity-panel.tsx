@@ -7,11 +7,13 @@ import type { Activity, ActivitySummary, DocumentSource, Evaluation } from '../l
 import { ActivityBankEditor } from './activity-bank-editor';
 import { ActivityPlayer, EvaluationView } from './activity-player';
 import { useAcademic } from './academic-provider';
+import { AdaptiveLearning } from './adaptive-learning';
 import { AcademicReading } from './academic-reading';
 
 export function ActivityPanel({ subjectId, archived, document, onResult, onActivity }: { subjectId: string; archived: boolean; document: DocumentSource | null; onResult: (result: Evaluation) => void; onActivity: (activity: Activity) => void }) {
   const { state, controller } = useAcademic(subjectId);
   const tab = state.tool;
+  const receipt = Object.values(state.attempts).flatMap(attempt => attempt.result ? [attempt.result.attemptId] : []).sort().join(',');
   const setTab = (tool: typeof tab) => controller.show(tool);
   const activity = state.selectedActivity ? state.activities[state.selectedActivity] : null;
   const [items, setItems] = useState<ActivitySummary[]>([]);
@@ -90,5 +92,9 @@ export function ActivityPanel({ subjectId, archived, document, onResult, onActiv
       {history.length > 0 && <section><h3>Consultados en esta sesión de pantalla</h3><ul>{history.map(value => <li key={value.attemptId}><a className="text-link identity-id" href={`?activity=${value.activityId}&attempt=${value.attemptId}`}>{value.attemptId}</a></li>)}</ul></section>}
       {result && <EvaluationView result={result} />}
     </div>}
+    <AdaptiveLearning subjectId={subjectId} receipt={receipt} archived={archived} busy={busy}
+      onOpen={id => void open(id)} onBrowse={() => { setCatalogExpanded(true); setTab('catalog');
+        requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>('.catalog-picker summary')?.focus());
+      }} />
   </section>;
 }

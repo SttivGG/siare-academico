@@ -3,7 +3,7 @@
   "info": {
     "title": "SIARE — Fases 1/2, H2 y H3 actividades",
     "version": "0.5.0",
-    "description": "API Bearer SIARE para login local, sesiones rotatorias, MFA, roles, materias y documentos. BFF Next.js con cookies HttpOnly y CSRF. OIDC Google y GitLab.com web, PKCE, vinculación explícita y MFA SIARE. Google login/alta confirmados históricamente; GitLab configurado localmente, canje y recorridos reales pendientes. OIDC nativo requiere adaptación propia; no reutilizar cookies BFF. SMTP real pendiente. Ver docs/CONTRATO_API_MOBILE.md. H3: generación y evaluación Quiz/Crucigrama con Abstract Factory, bancos revisados, fuentes documentales READY, intentos MySQL idempotentes y outbox durable. H7-B incorpora el contrato de progreso e indicadores y prepara el transporte Express. Activación operacional y ML pendientes."
+    "description": "API Bearer SIARE para login local, sesiones rotatorias, MFA, roles, materias y documentos. BFF Next.js con cookies HttpOnly y CSRF. OIDC Google y GitLab.com web, PKCE, vinculación explícita y MFA SIARE. Google login/alta confirmados históricamente; GitLab configurado localmente, canje y recorridos reales pendientes. OIDC nativo requiere adaptación propia; no reutilizar cookies BFF. SMTP real pendiente. Ver docs/CONTRATO_API_MOBILE.md. H3: generación y evaluación Quiz/Crucigrama con Abstract Factory, bancos revisados, fuentes documentales READY, intentos MySQL idempotentes y outbox durable. H7-B incorpora el contrato de progreso e indicadores y prepara el transporte Express. H7-C integra progreso e indicadores. H7-D añade recomendaciones de aprendizaje adaptativo por materia."
   },
   "servers": [
     {
@@ -17,6 +17,111 @@
     }
   ],
   "paths": {
+    "/api/v1/subjects/{subjectId}/learning/recommendations": {
+      "get": {
+        "operationId": "getSubjectLearningRecommendations",
+        "summary": "Consultar recomendaciones de aprendizaje adaptativo",
+        "description": "Usa solo intentos evaluados por Spring de la sesión autenticada. Incluye evidencia por tema, incluso cuando esta es insuficiente. Admite materias propias archivadas.",
+        "tags": [
+          "Aprendizaje"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Análisis disponible o evidencia insuficiente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningRecommendations"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador de materia inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Materia ajena a la sesión.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia no encontrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Análisis temporalmente indisponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningRecommendations"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/subjects/{subjectId}/progress": {
       "get": {
         "operationId": "getSubjectProgress",
@@ -3291,6 +3396,180 @@
       }
     },
     "schemas": {
+      "LearningRecommendations": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "modelVersion",
+          "analyzedAt",
+          "minimumObservations",
+          "successThreshold",
+          "windowDays",
+          "observationCount",
+          "topics",
+          "recommendations"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "INSUFFICIENT_EVIDENCE",
+              "UNAVAILABLE"
+            ]
+          },
+          "modelVersion": {
+            "type": "string",
+            "const": "baseline-error-rate-v1"
+          },
+          "analyzedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "minimumObservations": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "successThreshold": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          },
+          "windowDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "observationCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "topics": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/LearningTopic"
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/LearningRecommendation"
+            }
+          }
+        }
+      },
+      "LearningTopic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topicId",
+          "topic",
+          "activityId",
+          "status",
+          "observationCount",
+          "difficultyScore",
+          "explanation"
+        ],
+        "properties": {
+          "topicId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SATISFACTORY",
+              "OBSERVED_DIFFICULTY",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "observationCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "difficultyScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Proporción observada de intentos por debajo del umbral. Null si la evidencia es insuficiente."
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          }
+        }
+      },
+      "LearningRecommendation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topicId",
+          "priority",
+          "action",
+          "reasonCode",
+          "explanation",
+          "observationCount"
+        ],
+        "properties": {
+          "topicId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "PRACTICE_TOPIC",
+              "REVIEW_TOPIC",
+              "COLLECT_EVIDENCE",
+              "MAINTAIN_LEVEL"
+            ]
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "SATISFACTORY",
+              "OBSERVED_DIFFICULTY",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "observationCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      },
       "ProgressStatus": {
         "type": "string",
         "enum": [
