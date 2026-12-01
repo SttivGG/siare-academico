@@ -95,6 +95,20 @@ class LearningModelTests(unittest.TestCase):
         self.assertGreaterEqual(risk, 0.0)
         self.assertLessEqual(risk, 1.0)
 
+    def test_artifact_and_inference_reject_invalid_numbers_and_features(self):
+        from pathlib import Path
+
+        artifact = Path(__file__).resolve().parents[1] / "app" / "ml" / "artifacts" / "ml-v1.json"
+        model = ModelRegistry(str(artifact)).load_artifact()
+        for value in [float("nan"), float("inf"), True, "0.4", -1]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                model.predict_risk([value, 0.4, -0.1, 15, 12, 2])
+        for field, value in [("intercept", float("inf")), ("intercept", True),
+                             ("modelVersion", "baseline-error-rate-v1"),
+                             ("featureNames", list(reversed(model.to_parameters()["featureNames"])))]:
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                LogisticRiskModel.from_parameters({**model.to_parameters(), field: value})
+
     def test_inference_service_uses_loaded_model_without_training(self):
         """Verifica inferencia supervisada usando un modelo ya reconstruido."""
         train_rows, _ = split_by_position(self.rows, 0.7)

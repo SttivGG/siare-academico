@@ -27,7 +27,8 @@ class LearningInferenceService:
         prediction = None
         if difficulty is None:
             status, action = "INSUFFICIENT_EVIDENCE", "COLLECT_EVIDENCE"
-            explanation = f"Se consideraron {count} intentos. Completa al menos {self.minimum} en este tema."
+            observed = "Se consideró un intento." if count == 1 else f"Se consideraron {count} intentos."
+            explanation = f"{observed} Completa al menos {self.minimum} en este tema."
         else:
             successful = sum(attempt.correct for attempt in attempts)
             if self.model is not None:
