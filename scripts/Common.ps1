@@ -1,6 +1,8 @@
+param([string]$InstallationRoot = (Split-Path -Parent $PSScriptRoot))
+
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$script:SiareRoot = Split-Path -Parent $PSScriptRoot
+$script:SiareRoot = (Resolve-Path -LiteralPath $InstallationRoot).Path
 $script:SiareEnv = Join-Path $script:SiareRoot '.env'
 if (!(Test-Path -LiteralPath $script:SiareEnv)) {
     throw 'Falta .env. Ejecuta .\scripts\Initialize-Siare.ps1 primero.'
