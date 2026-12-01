@@ -300,3 +300,21 @@ foreach ($service in @('progress-api','core-api','frontend')) {
 El commit `e24cfbe16c82825eeaa312465d5b9c2230d58ab6` permite especificar una raíz de instalación y un directorio de respaldo vacío con ACL preconfigurada. El control original creaba el destino bajo un padre con permisos de lectura heredables para otros usuarios autenticados. El ajuste mantiene los valores por defecto de los llamadores existentes. Se usó la nueva ruta en la copia real. El commit `d176b5059d7b8c5e18cd0dbff36d8b8db1aa68d3` contiene el ajuste de ClickHouse. `ee99a13` registra la primera ventana y `e41e3e8` registra los esquemas y la corrección del login Playwright. El commit del cierre se consulta con `git log -1 -- docs/H7_C2_CIERRE_OPERACIONAL_20261130.md`.
 
 Los ayudantes de ensayo y las evidencias agregadas se guardan bajo `.cache/h7c2` y `.cache/playwright-results`. El respaldo, la configuración privada y los registros de ventana están bajo `.local`, con acceso protegido. Estas rutas están excluidas de Git.
+
+## Resultado de la ventana habitual del 1 de diciembre de 2026
+
+La activación quedó revertida antes de habilitar el dispatcher. Las dos ventanas de Chrome en 3100 terminaron sin una sesión de una cuenta autorizada con intentos registrados. Ese control sigue pendiente para las lecturas de Spring. La candidata de Next se conserva para la publicación posterior a la reconciliación del outbox. En Chrome se verificó la continuidad de la interfaz original en `/` y `/login` con HTTP 200. La comprobación autenticada de Sorvo con datos reales queda pendiente.
+
+Se verificaron el respaldo frío, la identidad de la instalación habitual, los siete volúmenes y la revisión OCI e ID de las candidatas de `b2ca5f07b24e8ec8e005075fb566dad0b39b59ee`. Se usaron las imágenes existentes. Los CQL 001–005 de Cassandra y el SQL 001 de ClickHouse se aplicaron a la instancia habitual. Sus metadatos coinciden con los ensayados y los esquemas aditivos se conservan. Las variables de progreso quedaron en el entorno privado protegido, con el dispatcher en `false` y la credencial de Redis existente.
+
+- **Express y Redis.** La primera prueba comparó incorrectamente `requestId` y `asOf`, que varían por respuesta. Se ejecutó la reversión y se corrigió la comparación. En los reintentos, Express rechazó el acceso sin token con 401 y devolvió 200 en las dos lecturas internas. Para cada vista, las métricas registraron una lectura al motor de origen y un acierto de Redis, con `redisReady=true`. Spring candidato llegó a `UP` con dispatcher apagado.
+- **Eventos y reconciliación.** MySQL conserva 172 `PENDING`, 0 `DELIVERED`, 0 leases y 0 intentos de despacho. Los 172 intentos tienen su fila de outbox. Cassandra conserva 0 reclamaciones y 0 intentos proyectados. ClickHouse conserva 0 filas y 0 eventos únicos. El cotejo de entregas queda pendiente del despacho.
+- **Continuidad.** Los nueve servicios volvieron a `healthy` y pasaron `Test-Siare.ps1`. 3100 `/api/health` y 8180 `/health` respondieron `UP`. MySQL y MongoDB coinciden con los conteos del respaldo. Flyway conserva V1–V5 con los mismos checksums y cinco filas exitosas. Se verificó la continuidad de `.env` y de las claves activas MFA y JWT. `siare-h7c-recovery` conserva sus nueve contenedores detenidos.
+
+| Servicio revertido | Contenedor final, prefijo | Imagen activa, prefijo SHA-256 | Referencia de reversión |
+| --- | --- | --- | --- |
+| Express | `bea944603119` | `cb222edc168b` | `siare-h7c-rollback-progress-api:20261201T125637` |
+| Spring | `ff4284449fa3` | `ecff70dea3a1` | `siare-h7c-rollback-core-api:20261201T125637` |
+| Next.js | `597955876c9a` | `c67d08bd4d4e` | `siare-h7c-rollback-frontend:20261201T125637` |
+
+MySQL, MongoDB, Cassandra, Redis, ClickHouse y Flask conservan los IDs e imágenes del inventario original. El registro pertenece a `feature/h7-operational-integration`. El punto de reanudación es la verificación autenticada de Spring con una cuenta que tenga intentos registrados, tras volver a levantar Express y Spring con el dispatcher apagado.
