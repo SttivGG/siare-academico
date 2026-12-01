@@ -5,6 +5,7 @@ from unittest.mock import Mock, patch
 
 from app import create_app
 from app.generative.gemini_service import GeminiService, GeminiUnavailableError
+from app.models.health import HealthModel
 
 
 TOKEN = "synthetic-draft-token-for-tests-only"
@@ -15,7 +16,7 @@ FRAGMENT = "El SOL es una estrella. La LUNA es el satélite de la Tierra."
 class AcademicDraftTests(unittest.TestCase):
     def setUp(self):
         with patch.dict("os.environ", {"DRAFT_SERVICE_TOKEN": TOKEN, "GEMINI_API_KEY": ""}):
-            self.app = create_app()
+            self.app = create_app(HealthModel({}))
         self.client = self.app.test_client()
         self.provider = Mock(model="gemini-synthetic-test")
         self.app.extensions["gemini_service"] = self.provider
