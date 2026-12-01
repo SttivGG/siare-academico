@@ -48,7 +48,9 @@ function Assert-SiareDeploymentImages {
     $modelJson = @(Invoke-SiareCompose config --no-interpolate --no-env-resolution --format json)
     $model = ConvertFrom-Json -InputObject ($modelJson -join [Environment]::NewLine)
     $images = $script:SiareActiveDeployment.images
-    foreach ($service in @('core-api', 'progress-api', 'frontend')) {
+    $services = @('core-api', 'progress-api', 'frontend')
+    if ($images.PSObject.Properties['content-ai']) { $services += 'content-ai' }
+    foreach ($service in $services) {
         $expected = $images.$service
         if ($expected -cnotmatch '^sha256:[0-9a-f]{64}$') { throw "Falta el ID de imagen aprobado para $service." }
         $image = $model.services.$service.image
