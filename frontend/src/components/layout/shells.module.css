@@ -1,26 +1,17 @@
 .appShell { display: grid; grid-template-columns: var(--rail-width) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 16px; padding: 12px 16px 12px 0; min-block-size: 100dvh; }
 .appBody { min-inline-size: 0; grid-column: 2; grid-row: 2; display: flex; flex-direction: column; }
 .appFooter { color: var(--muted); font-size: .75rem; padding: 16px 2px; margin-block-start: auto; }
-.workspace { min-inline-size: 0; --workspace-sources: 256px; --workspace-study: 240px; }
-.workspaceColumns { display: grid; grid-template-columns: var(--workspace-sources, 256px) minmax(0, 1fr) var(--workspace-study, 240px); gap: 16px; align-items: start; }
+.workspace { min-inline-size: 0; }
+.workspaceColumns { display: grid; grid-template-columns: minmax(15rem, 1.15fr) minmax(0, 2.7fr) minmax(13rem, 1fr); gap: 16px; align-items: start; }
 .workspaceColumns > section { min-inline-size: 0; }
 .workspaceColumns :global(.panel) { padding: 20px; }
-.workspaceColumns :global(.document-list) > li { padding: 12px 0; }
-.workspaceColumns :global(.document-list h3) { font-size: 1rem; overflow-wrap: anywhere; }
 .workspaceColumns :global(.document-toolbar) { flex-wrap: wrap; }
-.workspaceColumns :global(.document-panel .actions) { display: grid; gap: 8px; }
-.workspaceColumns :global(.document-panel .button) { inline-size: 100%; white-space: normal; }
 .workspaceColumns :global(.document-upload) { margin-block-start: 12px; }
-.workspaceColumns :global(.study-tools) { display: grid; gap: 12px; }
-.workspaceColumns :global(.activity-tabs) { flex-wrap: wrap; }
 .workspaceColumns :global(.activity-catalog) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 12px; }
 .workspaceColumns :global(.activity-player) { inline-size: 100%; }
 .workspaceColumns :global(.quiz-options label) { min-block-size: 60px; }
-.workspaceColumns :global(.academic-reading) { font-size: 1rem; line-height: 1.7; overflow-wrap: anywhere; }
-.workspaceColumns :global(.academic-reading section) { padding-block: 16px; border-block-end: 1px solid var(--border); }
 .workspaceColumns :global(.activities-panel) { min-inline-size: 0; }
 .workspaceColumns :global(.bank-fields) { min-inline-size: 0; }
-.workspaceColumns :global(.source-note) { overflow-wrap: anywhere; }
 .workspace :global(.academic-recovery) { margin-block-end: 16px; }
 .workspace :global(.academic-recovery .actions) { flex-wrap: wrap; }
 .workspace :global(.academic-recovery .hint) { margin-block-end: 4px; }
@@ -38,12 +29,10 @@
 .workspace :global(.academic-recovery > .actions .button) { padding: 8px; font-size: .8125rem; }
 .workspace :global(.academic-recovery .button.subtle) { color: var(--text); background: var(--glass-form); border-color: var(--control); }
 .workspaceColumns :global(.document-panel) { margin-block-start: 0; }
-.workspaceColumns :global(.document-panel .section-intro) { margin-block: 8px 12px; font-size: .875rem; }
 .workspaceColumns :global(.document-panel .document-toolbar) { margin-block: 12px; gap: 4px; }
 .workspaceColumns :global(.document-panel .document-toolbar .button) { inline-size: auto; padding-inline: 0; }
 .workspaceColumns :global(.document-panel .source-upload) { margin-block: 8px; }
 .workspaceColumns :global(.document-panel .document-list) { margin-block-start: 12px; }
-.workspaceColumns :global(.activities-panel > h2) { position: absolute; inline-size: 1px; block-size: 1px; clip-path: inset(50%); overflow: hidden; }
 .workspaceColumns :global(.activity-player h4) { font-size: 1.25rem; font-weight: 600; line-height: 1.4; }
 .workspaceColumns :global(.catalog-picker) { margin-block-start: 12px; }
 .workspaceNavigation { display: none; }
@@ -71,9 +60,9 @@
 .authCard input { font-size: 1rem; }
 @media (max-width: 1199px) { .appShell { gap: 12px; padding: 12px 12px 12px 0; } }
 @media (min-width: 701px) and (max-width: 1199px) {
-  .workspaceColumns { grid-template-columns: 224px minmax(0, 1fr); }
+  .workspaceColumns { grid-template-columns: minmax(13rem, 1fr) minmax(0, 2.15fr); }
   .workspaceColumns > section:nth-child(3) { display: none; }
-  .workspaceColumns[data-panel=study] { grid-template-columns: minmax(0, 1fr) 240px; }
+  .workspaceColumns[data-panel=study] { grid-template-columns: minmax(0, 2.15fr) minmax(13rem, 1fr); }
   .workspaceColumns[data-panel=study] > section:first-child { display: none; }
   .workspaceColumns[data-panel=study] > section:nth-child(3) { display: block; }
   .workspaceNavigation { display: flex; gap: 8px; margin-block-end: 16px; }
@@ -92,8 +81,7 @@
   .workspaceNavigation > button { flex: 1; padding-inline: 4px; font-size: .8125rem; }
   .workspaceColumns :global(.panel) { padding: 16px; }
   .workspace { padding-block-end: calc(72px + env(safe-area-inset-bottom)); }
-  .workspace :global(.activity-tabs .button) { flex: 1 1 40%; }
-  .workspace :global(.page-heading > .eyebrow), .workspaceColumns :global(.learning-panel > .eyebrow) { display: none; }
+  .workspace :global(.page-heading > .eyebrow) { display: none; }
   .workspace :global(.activity-player) { margin-block-start: 12px; padding-block-start: 12px; }
   .appShell { scroll-padding-block-end: calc(90px + env(safe-area-inset-bottom)); }
 }

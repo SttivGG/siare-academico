@@ -1,3 +1,4 @@
+import { openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -109,7 +110,7 @@ test('appearance: gallery, live tokens, reload, tab synchronization, system and 
 });
 
 for(const denied of [false,true])test(`ST-09/10: bottom account logout ${denied?'reports denied recovery purge':'purges the encrypted recovery copy'}`,async({page,baseURL})=>{
-  const id=await setup(page,baseURL!);await page.goto(`/materias/${id}`);await page.getByRole('button',{name:'Preparar banco',exact:true}).click();await page.getByLabel('Editar banco JSON').fill('{"privado":"borrador de prueba"}');
+  const id=await setup(page,baseURL!);await page.goto(`/materias/${id}`);await openNotebookTool(page, 'bank');await page.getByLabel('Editar banco JSON').fill('{"privado":"borrador de prueba"}');
   await page.getByRole('button',{name:'Habilitar recuperación local',exact:true}).click();await page.getByLabel('Frase local de recuperación').fill('Frase local de pruebas de apariencia');await page.getByLabel('Autorizo una copia local cifrada').check();await page.getByRole('button',{name:'Habilitar copia cifrada',exact:true}).click();
   await page.getByRole('button',{name:'Guardar copia ahora',exact:true}).click();await expect(page.locator('.academic-recovery > p')).toContainText('Copia cifrada guardada');
   if(denied)await page.evaluate(()=>{Object.defineProperty(indexedDB,'open',{configurable:true,value:()=>{throw new DOMException('test denied','SecurityError');}});});
@@ -122,7 +123,7 @@ for(const denied of [false,true])test(`ST-09/10: bottom account logout ${denied?
 
 test('appearance: bank DOM and review survive rail and cross-tab appearance updates',async({page,context,baseURL})=>{
   const id=await setup(page,baseURL!);await page.setViewportSize({width:1440,height:900});await page.goto(`/materias/${id}`);
-  await page.getByRole('button',{name:'Preparar banco',exact:true}).click();
+  await openNotebookTool(page, 'bank');
   const editor=page.getByLabel('Editar banco JSON');await editor.fill('{"borrador":"continúa en el cuaderno"}');
   const node=await editor.elementHandle();
   await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
@@ -169,6 +170,7 @@ test('ST-03/04/05: real Quiz and Crossword components retain nodes and answers w
   const ids:string[]=[];
   for(const type of ['QUIZ','CROSSWORD']){const response=await page.request.post(`/api/bff/subjects/${subject}/activities`,{headers,data:{type,topic:'Repaso',count:2,gridSize:15,bank}});expect(response.status()).toBe(201);ids.push((await response.json()).activityId);}
   await page.goto(`/materias/${subject}`);
+  await openNotebookTool(page, 'catalog');
   async function open(id:string){const picker=page.locator('.catalog-picker');if(await picker.getAttribute('open')===null)await picker.locator('summary').click();await page.locator(`[data-activity-id="${id}"]`).click();}
   await open(ids[0]);await page.getByRole('radio',{name:'Primera opción',exact:true}).check();
   const quizNode=await page.locator('[data-study-player]').elementHandle();

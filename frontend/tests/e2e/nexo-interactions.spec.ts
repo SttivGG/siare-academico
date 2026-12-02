@@ -1,3 +1,4 @@
+import { openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -43,7 +44,7 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
     const response = await page.request.post(`/api/bff/subjects/${id}/activities`,{headers,data:{type,topic:'Repaso',count:2,gridSize:15,bank}}); expect(response.status()).toBe(201); return (await response.json()).activityId;
   }
   const quiz = await create('QUIZ'), crossword = await create('CROSSWORD');
-  await page.goto(`/materias/${id}`); await learning(page);
+  await page.goto(`/materias/${id}`); await openNotebookTool(page, 'catalog');
   async function open(activity: string) {
     const picker = page.locator('.catalog-picker'); if (await picker.getAttribute('open') === null) await picker.locator('summary').click();
     await page.locator(`[data-activity-id="${activity}"]`).click(); await expect(page.locator('[data-study-title]')).toBeFocused();
@@ -83,7 +84,7 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
 
 test('H6-5: lookup errors identify the field, focus it and retain both values',async({page,baseURL})=>{
   const {id}=await setup(page,baseURL!); await page.goto(`/materias/${id}`); await learning(page);
-  await page.getByRole('button',{name:'Intentos',exact:true}).click();
+  await openNotebookTool(page, 'attempt');
   const activity=page.getByLabel('ID de actividad'),attempt=page.getByLabel('ID de intento');
   await activity.fill('actividad-incompleta');await attempt.fill('intento-incompleto');
   await page.getByRole('button',{name:'Consultar evaluación',exact:true}).click();
@@ -107,7 +108,7 @@ test('H6-5: controlled source metadata distinguishes selection and a filter with
       const search=page.getByRole('searchbox',{name:'Buscar documentos'});await search.fill('sin-coincidencia');
       await expect(page.getByRole('status').filter({hasText:'No hay documentos que coincidan'})).toBeVisible();
       await search.fill('');
-      const source=page.getByRole('button',{name:/Usar como fuente/});
+      const source=page.getByRole('button',{name:/Ver documento/});
       if(await source.count())await source.click();
       if(await nav.isVisible())await nav.getByRole('button',{name:'Fuentes',exact:true}).click();
       await expect(page.locator('.document-list > li[data-selected=true]')).toBeVisible();

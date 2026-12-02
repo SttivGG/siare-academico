@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
+import { openNotebookTool } from './notebook';
 
 // Full H4 flow against Spring; all content is explicitly synthetic and reviewed for this test.
 function pdf() {
@@ -20,17 +21,18 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
   const errors: string[] = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(`/materias/${subject}`);
   await page.screenshot({ path: `../.cache/h4-empty-${info.project.name}.png`, fullPage: true });
-  await expect(page.getByText('Todavía no has consultado evaluaciones aquí.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Lectura académica' })).toBeVisible();
+  await openNotebookTool(page, 'catalog');
   await expect(page.getByText('Todavía no hay actividades.', { exact: false })).toBeVisible();
   if (await page.getByRole('navigation', { name: 'Paneles del cuaderno' }).isVisible()) await page.getByRole('button', { name: 'Fuentes', exact: true }).click();
   await page.getByText('Añadir documento', { exact: true }).click();
   await page.getByLabel('Seleccionar documento').setInputFiles({ name: 'astronomia-h4.pdf', mimeType: 'application/pdf', buffer: pdf() });
   await page.getByRole('button', { name: 'Subir documento', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'astronomia-h4.pdf' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Usar como fuente', exact: false })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Ver documento/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Procesar', exact: true }).click();
   await expect(page.getByText('Texto disponible', { exact: true })).toBeVisible({ timeout: 60000 });
-  await page.getByRole('button', { name: 'Usar como fuente', exact: false }).click();
+  await page.getByRole('button', { name: /Ver documento astronomia-h4.pdf/ }).click();
   const documents = await (await page.request.get(`/api/bff/subjects/${subject}/documents`)).json(), documentId = documents[0].documentId;
   const text = await (await page.request.get(`/api/bff/documents/${documentId}/text`)).json(), fragment = text.fragments.find((f: { text: string }) => f.text.includes('SOL'));
   expect(fragment).toBeTruthy();
@@ -40,7 +42,7 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
     const back = page.getByRole('button', { name: /Volver al Cuaderno/ });
     if (await back.isVisible()) await back.click();
     if (await page.getByRole('navigation', { name: 'Paneles del cuaderno' }).isVisible()) await page.getByRole('button', { name: 'Aprendizaje', exact: true }).click();
-    await page.getByRole('button', { name: 'Preparar banco', exact: true }).click();
+    await openNotebookTool(page, 'bank');
     await expect(page.getByText('Fuente READY: astronomia-h4.pdf')).toBeVisible();
     await page.getByLabel('Actividad', { exact: true }).selectOption(type);
     await page.getByLabel('Tema exacto del banco').fill('Repaso');
@@ -85,7 +87,7 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
     await expect(player.getByRole('region', { name: 'Evaluación de Spring' })).toContainText('100%');
     const attempt = (await player.locator('.identity-id').innerText()).replace('Intento: ', '').trim();
     await page.getByRole('button', { name: /Volver al Cuaderno/ }).click();
-    await page.getByRole('button', { name: 'Intentos', exact: true }).click();
+    await openNotebookTool(page, 'attempt');
     await page.getByLabel('ID de actividad', { exact: true }).fill(activity.activityId); await page.getByLabel('ID de intento', { exact: true }).fill(attempt);
     await page.getByRole('button', { name: 'Consultar evaluación' }).click();
     await expect(page.getByRole('region', { name: 'Evaluación de Spring' })).toContainText(attempt);
@@ -122,6 +124,7 @@ test('real catalog pagination, large banks, ownership, archival and renewable se
   const second = await (await page.request.get(`/api/bff/subjects/${subject}/activities?limit=1&cursor=${first.nextCursor}`)).json();
   expect(first.items).toHaveLength(1); expect(second.items[0].activityId).not.toBe(first.items[0].activityId);
   await page.goto(`/materias/${subject}`);
+  await openNotebookTool(page, 'catalog');
   await expect(page.locator('.activity-card')).toHaveCount(20); await page.getByRole('button', { name: 'Cargar más actividades' }).click(); await expect(page.locator('.activity-card')).toHaveCount(22);
   // Access expiry renews through HttpOnly cookies, including activity requests.
   await page.context().clearCookies({ name: 'siare_session' });
@@ -140,8 +143,10 @@ test('real catalog pagination, large banks, ownership, archival and renewable se
   expect((await page.request.patch(`/api/bff/subjects/${subject}/archive`, { headers, data: {} })).status()).toBe(200);
   const replay = await page.request.post(`/api/bff/activities/${activityId}/submissions`, { headers, data: payload }); expect(replay.status()).toBe(200); expect(await replay.json()).toEqual(evaluation);
   expect((await page.request.post(`/api/bff/activities/${activityId}/submissions`, { headers, data: { ...payload, idempotencyKey: randomUUID() } })).status()).toBeGreaterThanOrEqual(400);
-  await page.reload(); await expect(page.getByRole('button', { name: 'Preparar banco', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Intentos', exact: true }).click(); await page.getByLabel('ID de actividad', { exact: true }).fill(activityId); await page.getByLabel('ID de intento', { exact: true }).fill(evaluation.attemptId); await page.getByRole('button', { name: 'Consultar evaluación' }).click();
+  await page.reload();
+  await openNotebookTool(page, 'practice');
+  await expect(page.getByRole('button', { name: 'Preparar banco manual', exact: true })).toHaveCount(0);
+  await openNotebookTool(page, 'attempt'); await page.getByLabel('ID de actividad', { exact: true }).fill(activityId); await page.getByLabel('ID de intento', { exact: true }).fill(evaluation.attemptId); await page.getByRole('button', { name: 'Consultar evaluación' }).click();
   await expect(page.getByRole('region', { name: 'Evaluación de Spring' })).toContainText('100%');
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

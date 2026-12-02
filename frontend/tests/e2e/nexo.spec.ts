@@ -1,3 +1,4 @@
+import { openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -63,7 +64,7 @@ test('theme, account and responsive navigation preserve the live form, academic 
   const { id } = await createStudent(page, baseURL!); const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`/materias/${id}`);
-  await page.getByRole('button', { name: 'Preparar banco', exact: true }).click();
+  await openNotebookTool(page, 'bank');
   await page.getByLabel('Tema exacto del banco', { exact: true }).fill('Borrador que conserva su propietario');
   await page.getByLabel('Editar banco JSON').fill('{"borrador":"sin publicar"}');
   await chooseTheme(page, 'dark');

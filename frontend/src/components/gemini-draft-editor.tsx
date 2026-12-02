@@ -7,6 +7,7 @@ import type { Activity, ActivityType, Question, Source, Word } from "../lib/acti
 import type { Document } from "./subject-documents";
 import { Journey, optionLetter, QuestionBar, StepButtons, StudyHeading } from "./study-workspace";
 import styles from "./study-workspace.module.css";
+import notebook from "./subject-notebook.module.css";
 
 type DraftSource = Source & { fragmentIndex: number; unitType: string; unitNumber: number; quote: string };
 type DraftQuestion = Question & { source: DraftSource };
@@ -278,11 +279,22 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
     </div>}
     {!activity && !draft && <form method="post" action={`/api/bff/subjects/${subjectId}/activity-drafts`}
       className="form-stack" aria-labelledby={formTitle} aria-busy={!!busy} onSubmit={generate}>
-      <StudyHeading label="Generación con Gemini" title={<h3 id={formTitle} tabIndex={-1}>Configurar actividad</h3>} />
+      <h3 id={formTitle} className={notebook.formTitle}>Configurar actividad</h3>
+      <fieldset className={notebook.practiceType} disabled={!!busy}>
+        <legend>Tipo de práctica</legend>
+        <div>
+          {(["QUIZ", "CROSSWORD"] as const).map(type => <label key={type} className="gemini-choice">
+            <input type="radio" name="type" value={type} checked={settings.type === type}
+              onChange={() => changeSettings({ type, count: type === "QUIZ" ? 3 : 4 })} />
+            {type === "QUIZ" ? "Generar Quiz" : "Generar Crucigrama"}
+          </label>)}
+        </div>
+      </fieldset>
       <div className={styles.workspace}>
       <div className={`${styles.card} ${styles.builder}`}>
       <fieldset className="bank-fields form-stack" disabled={!!busy}>
-        <legend>Documentos con texto disponible</legend>
+        <legend>Material de estudio</legend>
+        <p className="hint">Elige hasta cinco documentos con texto disponible.</p>
         {documentError && <p className="notice error">{documentError}</p>}
         {!documentsLoaded && <p>Cargando documentos…</p>}
         {documentsLoaded && !documents.length && !documentError && <p className="hint">Procesa un documento de esta materia para usarlo como fuente.</p>}
@@ -298,12 +310,7 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
       </div>
       <div className={`${styles.card} ${styles.builder}`}>
       <fieldset className="bank-fields form-stack" disabled={!!busy}>
-        <legend>Tipo de actividad</legend>
-        <div className="actions">{(["QUIZ", "CROSSWORD"] as const).map(type => <label key={type} className="gemini-choice">
-          <input type="radio" name="type" value={type} checked={settings.type === type}
-            onChange={() => changeSettings({ type, count: type === "QUIZ" ? 3 : 4 })} />
-          {type === "QUIZ" ? "Quiz" : "Crucigrama"}
-        </label>)}</div>
+        <legend>Alcance y cantidad</legend>
         <TextField label="Tema o alcance" name="topic" max={100} value={settings.topic} onChange={topic => changeSettings({ topic })} />
         <div className="editor-numbers">
           <label className="field">{settings.type === "QUIZ" ? "Cantidad de preguntas" : "Cantidad de términos"}
@@ -325,7 +332,7 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
       </label>
       <div className={styles.actions}>
         <button type="submit" className={styles.primary} disabled={!!busy || !documents.length}>
-          {requestId ? "Reintentar generación" : "Generar con Gemini"}
+          {requestId ? "Reintentar generación" : "Generar borrador con Gemini"}
         </button>
         {requestId && <button type="button" className={styles.secondary} disabled={!!busy}
           onClick={() => void run("Consultando borrador…", () => getSaved(requestId))}>Consultar borrador</button>}

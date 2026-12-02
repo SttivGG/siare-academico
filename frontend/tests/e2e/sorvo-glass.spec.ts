@@ -1,3 +1,4 @@
+import { openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -78,9 +79,8 @@ test('SIARE glass: rendered backgrounds transmit through every primary surface; 
   await writeFile(`${output}/glass-optics.json`,JSON.stringify({method:'Hide descendants without changing the real surface; replace only the photographic backdrop with a color probe and compare RGB in an interior strip. Opaque surfaces give zero transmission.',optics},null,2));
   await page.goto(`/materias/${id}`);
   if(await page.getByRole('navigation',{name:'Paneles del cuaderno'}).isVisible())await page.getByRole('button',{name:'Aprendizaje',exact:true}).click();
-  await page.getByRole('button',{name:'Lectura',exact:true}).click();
-  await expect(page.locator('.academic-reading')).toHaveCSS('backdrop-filter','none');
-  await page.getByRole('button',{name:'Preparar banco',exact:true}).click();
+  await expect(page.getByText('Abre tus apuntes aquí', { exact: true }).locator('../..')).toHaveCSS('backdrop-filter','none');
+  await openNotebookTool(page, 'bank');
   await expect(page.locator('.bank-editor')).toHaveCSS('backdrop-filter','none');
   expect(errors).toEqual([]);expect(failures,'Text samples below the applicable contrast threshold').toEqual([]);
 });

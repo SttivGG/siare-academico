@@ -92,14 +92,17 @@ async function testActivity(context, page, kind, docs, studentId, scenario = {})
   const generation = '/subjects/' + state.subject + '/activity-drafts';
   step = kind + ' abrir Sorvo';
   assert.equal((await page.goto(workspace)).status(), 200);
-  const tools = page.getByRole('navigation', { name: 'Herramientas de aprendizaje' });
+  const tools = page.getByRole('navigation', { name: 'Herramientas de práctica' });
   const panel = page.getByRole('region', { name: 'Generación con Gemini' });
   await page.evaluate(({ user, subject, input }) => {
     const key = 'siare.gemini.' + user + '.' + subject;
     if (input) sessionStorage.setItem(key, JSON.stringify(input));
     else sessionStorage.removeItem(key);
   }, { user: studentId, subject: state.subject, input: stage.input });
-  await tools.getByRole('button', { name: 'Generar con Gemini', exact: true }).click();
+  await expect(page.locator('[data-workspace-layout]')).toBeVisible();
+  const panels = page.getByRole('navigation', { name: 'Paneles del cuaderno' });
+  if (await panels.isVisible()) await panels.getByRole('button', { name: 'Estudio', exact: true }).click();
+  await tools.getByRole('button', { name: 'Quiz y Crucigrama', exact: true }).click();
   let draft;
   if (!stage.published) {
     step = kind + ' generar borrador real';
@@ -110,7 +113,7 @@ async function testActivity(context, page, kind, docs, studentId, scenario = {})
       if (stage.input) {
         await expect(panel.getByLabel('Tema o alcance')).toHaveValue(scope);
       } else {
-        await panel.getByRole('radio', { name: quiz ? 'Quiz' : 'Crucigrama', exact: true }).check();
+        await panel.getByRole('radio', { name: quiz ? 'Generar Quiz' : 'Generar Crucigrama', exact: true }).check();
         const chosen = scenario.key || quiz ? docs : [docs[0]];
         for (const doc of chosen) await panel.getByRole('checkbox', { name: doc.originalFilename, exact: true }).check();
         await panel.getByLabel('Tema o alcance').fill(scope);
@@ -120,7 +123,7 @@ async function testActivity(context, page, kind, docs, studentId, scenario = {})
       }
       const ready = page.waitForRequest(request => request.url().endsWith('/api/bff' + generation) && request.method() === 'POST');
       const response = waitResponse(page, 'POST', '/api/bff' + generation,
-        () => panel.getByRole('button', { name: /^(Generar con Gemini|Reintentar generación)$/ }).click());
+        () => panel.getByRole('button', { name: /^(Generar borrador con Gemini|Reintentar generación)$/ }).click());
       const submitted = (await ready).postDataJSON();
       if (stage.input) assert.equal(submitted.requestId, stage.input.requestId);
       stage.input = submitted; save();

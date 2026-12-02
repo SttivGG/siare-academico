@@ -10,6 +10,16 @@ import { ActivityPanel } from "./activity-panel";
 import { useAcademic } from './academic-provider';
 import { AcademicRecovery } from './academic-recovery';
 import { SubjectDocuments } from "./subject-documents";
+import { Icon } from "./ui/icon";
+import styles from "./subject-notebook.module.css";
+
+const toolTitles = {
+  reading: "Lectura académica",
+  catalog: "Quiz y Crucigrama",
+  generate: "Quiz y Crucigrama",
+  bank: "Banco manual",
+  attempt: "Consultar intentos",
+};
 
 export function SubjectWorkspace({ id }: { id: string }) {
   const { state, controller } = useAcademic(id);
@@ -21,14 +31,18 @@ export function SubjectWorkspace({ id }: { id: string }) {
   const [confirm, setConfirm] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const focused = state.panel === 'learning' && state.tool === focusedTool;
+  const practiceActive = state.tool === "catalog" || state.tool === "generate" || state.tool === "bank";
+  function focusSection() {
+    requestAnimationFrame(() => window.document.getElementById("learning-title")?.focus());
+  }
   function show(tool: typeof state.tool) {
     controller.show(tool);
-    setFocusedTool(tool === 'generate' && !subject?.archived ? tool : null);
-    requestAnimationFrame(() => window.document.getElementById(tool === 'generate' ? 'activities-title' : 'learning-title')?.focus());
+    setFocusedTool(null);
+    focusSection();
   }
   function returnToNotebook() {
     setFocusedTool(null);
-    requestAnimationFrame(() => window.document.getElementById('learning-title')?.focus());
+    focusSection();
   }
   useEffect(() => {
     let active = true;
@@ -48,20 +62,31 @@ export function SubjectWorkspace({ id }: { id: string }) {
     {error && <p className="notice error" role="alert">{error}</p>}
     <AcademicRecovery subjectId={id} /></div>
     <WorkspaceColumns panel={state.panel} focused={focused} onPanelChange={panel => controller.update({ panel })}
-      sources={<SubjectDocuments subjectId={id} archived={subject.archived} selectedId={document?.documentId} compact onSelect={value => { controller.selectSource(value); if (state.tool !== 'bank' && state.tool !== 'generate') show('reading'); }} onRead={value => { controller.selectSource(value); show('reading'); }} />}
-      learning={<section className="panel learning-panel" aria-label="Aprendizaje">
+      sources={<SubjectDocuments subjectId={id} archived={subject.archived} selectedId={document?.documentId}
+        onRead={value => { controller.selectSource(value); show("reading"); }} />}
+      learning={<section className={`panel learning-panel ${styles.learning}`} aria-labelledby="learning-title">
         {focused && <button type="button" className="button subtle" onClick={returnToNotebook}>← Volver al Cuaderno</button>}
-        <div hidden={focused}><span className="eyebrow">Tu cuaderno de estudio</span><h2 id="learning-title" tabIndex={-1}>Aprendizaje</h2>
-        {state.tool === 'catalog' && !state.selectedActivity && <div className="learning-welcome"><h3>Un paso más cerca de entender.</h3><p>Reúne tus fuentes, prepara una actividad y aprende con la retroalimentación de tus respuestas.</p><p className="muted">Todavía no has consultado evaluaciones aquí. Los resultados aparecerán cuando Spring evalúe un intento o consultes uno guardado.</p></div>}
-        <nav className="activity-tabs" aria-label="Herramientas de aprendizaje">{([['reading', 'Lectura'], ['catalog', 'Catálogo'], ['generate', 'Generar con Gemini'], ['bank', 'Preparar banco'], ['attempt', 'Intentos']] as const).map(([tool, label]) => <button key={tool} className="button secondary" aria-pressed={state.tool === tool} disabled={subject.archived && (tool === 'bank' || tool === 'generate')} onClick={() => show(tool)}>{label}</button>)}</nav>
-        </div>
-        <ActivityPanel subjectId={id} archived={subject.archived} document={document} focused={focused} onFocusStudy={setFocusedTool} />
+        <h2 id="learning-title" className={focused ? "sr-only" : styles.activeTitle} tabIndex={-1}>{toolTitles[state.tool]}</h2>
+        <ActivityPanel subjectId={id} archived={subject.archived} document={document} focused={focused}
+          onShow={show} onFocusStudy={setFocusedTool} />
         <div hidden={focused}><details className="subject-settings"><summary>Datos de la materia</summary><p className="muted section-intro">Mantén tu espacio organizado.</p>
       {subject.archived ? <p className="notice" role="status">Esta materia está archivada. Sus datos se conservan para que puedas consultarlos.</p> : <SubjectForm subject={subject} onSaved={setSubject} />}
         {!subject.archived && <div className="archive-area"><h3>Archivar materia</h3><p className="muted">Dejará de aparecer entre las activas. Sus datos no se eliminarán.</p>
           <button className="button secondary" onClick={() => { setError(""); setConfirm(true); }}>Archivar materia</button>
           <Dialog open={confirm} title="Archivar materia" busy={pending} onClose={() => setConfirm(false)} actions={<><button className="button danger" disabled={pending} onClick={archive}>{pending ? "Archivando…" : "Confirmar archivo"}</button><button className="button secondary" disabled={pending} onClick={() => setConfirm(false)}>Cancelar</button></>}><p>¿Quieres archivar «{subject.name}»? Sus datos se conservarán para consulta.</p>{error && <p className="notice error" role="alert">{error}</p>}</Dialog></div>}</details></div></section>}
-      study={<aside className="panel study-panel"><span className="eyebrow">Practica a tu ritmo</span><h2>Estudio</h2><p className="hint">Elige una herramienta para trabajar en Aprendizaje.</p><div className="study-tools">{([['reading', 'Lectura documental'], ['catalog', 'Quiz y Crucigrama'], ['generate', 'Generar con Gemini'], ['bank', 'Editor de banco'], ['attempt', 'Consultar intentos']] as const).map(([tool, label]) => <button key={tool} className="button secondary" aria-pressed={state.tool === tool} disabled={subject.archived && (tool === 'bank' || tool === 'generate')} onClick={() => show(tool)}>{label}</button>)}</div><p className="hint source-note">{document ? `Fuente: ${document.originalFilename}` : 'Sin fuente seleccionada'}</p><p className="hint">Borradores y respuestas se conservan al cambiar de herramienta.</p></aside>}
+      study={<aside className={`panel ${styles.practiceMenu}`} aria-labelledby="practice-title">
+        <h2 id="practice-title"><Icon name="study" /> Practica a tu ritmo</h2>
+        <p id="practice-hint" className="hint">{subject.archived ? "Consulta tus actividades guardadas." : "Elige el material para tu próxima práctica."}</p>
+        <nav className={styles.practiceActions} aria-label="Herramientas de práctica">
+          <button type="button" className={`button primary ${styles.practicePrimary}`} aria-pressed={practiceActive}
+            aria-describedby="practice-hint" onClick={() => show(subject.archived ? "catalog" : "generate")}>
+            Quiz y Crucigrama <Icon name="arrow" />
+          </button>
+          <button type="button" className="button subtle" aria-pressed={state.tool === "attempt"} onClick={() => show("attempt")}>
+            Consultar intentos
+          </button>
+        </nav>
+      </aside>}
     />
   </WorkspaceShell>;
 }

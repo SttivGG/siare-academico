@@ -1,3 +1,4 @@
+import { openNotebookTool } from './notebook';
 import { chooseTheme } from './navigation';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -24,7 +25,10 @@ async function panel(page: Page, name: 'Fuentes' | 'Aprendizaje' | 'Estudio') {
   await returnToNotebook(page);
   if (await page.getByRole('navigation', { name: 'Paneles del cuaderno' }).isVisible()) await page.getByRole('button', { name, exact: true }).click();
 }
-async function tool(page: Page, name: 'Preparar banco' | 'Catálogo' | 'Intentos' | 'Lectura') { await panel(page, 'Aprendizaje'); await page.getByRole('button', { name, exact: true }).click(); }
+async function tool(page: Page, name: 'Preparar banco' | 'Catálogo' | 'Intentos') {
+  await returnToNotebook(page);
+  await openNotebookTool(page, ({ 'Preparar banco': 'bank', Catálogo: 'catalog', Intentos: 'attempt' } as const)[name]);
+}
 async function open(page: Page, id: string) { await tool(page, 'Catálogo'); if ((await page.locator('.catalog-picker').getAttribute('open')) === null) await page.locator('.catalog-picker > summary').click(); await page.locator(`.activity-card[data-activity-id="${id}"]`).click(); await expect(page.locator(`.activity-card[data-activity-id="${id}"]`)).toHaveAttribute('aria-pressed', 'true'); }
 async function returnToNotebook(page: Page) {
   const back = page.getByRole('button', { name: /Volver al Cuaderno/ });
@@ -52,19 +56,19 @@ async function source(request: APIRequestContext, origin: string, id: string, na
 test('ST-02: source-specific drafts and human review cannot migrate to another source', async ({ page, baseURL }) => {
   const { id } = await setup(page, baseURL!); const a = await source(page.request, baseURL!, id, 'fuente-a.pdf'), b = await source(page.request, baseURL!, id, 'fuente-b.pdf');
   await page.goto(`/materias/${id}`); await tool(page, 'Preparar banco'); await page.getByLabel('Tema exacto del banco').fill('Repaso'); await page.getByLabel('Editar banco JSON').fill(JSON.stringify(bank)); await page.getByRole('button', { name: 'Validar y revisar banco' }).click(); await page.getByLabel('He revisado las preguntas', { exact: false }).check();
-  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Usar como fuente fuente-a.pdf', exact: true }).click(); await panel(page, 'Aprendizaje'); await page.getByLabel('Editar banco JSON').fill('{"fuente":"A"}');
-  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Usar como fuente fuente-b.pdf', exact: true }).click(); await panel(page, 'Aprendizaje'); await page.getByLabel('Editar banco JSON').fill('{"fuente":"B"}');
-  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Usar como fuente fuente-a.pdf', exact: true }).click(); await panel(page, 'Aprendizaje'); await expect(page.getByLabel('Editar banco JSON')).toHaveValue('{"fuente":"A"}');
-  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Quitar selección de fuente' }).click(); await panel(page, 'Aprendizaje'); await expect(page.getByLabel('Editar banco JSON')).toHaveValue(JSON.stringify(bank)); await expect(page.getByRole('button', { name: 'Crear Quiz revisado' })).toBeDisabled();
+  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Ver documento fuente-a.pdf', exact: true }).click(); await tool(page, 'Preparar banco'); await page.getByLabel('Editar banco JSON').fill('{"fuente":"A"}');
+  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Ver documento fuente-b.pdf', exact: true }).click(); await tool(page, 'Preparar banco'); await page.getByLabel('Editar banco JSON').fill('{"fuente":"B"}');
+  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Ver documento fuente-a.pdf', exact: true }).click(); await tool(page, 'Preparar banco'); await expect(page.getByLabel('Editar banco JSON')).toHaveValue('{"fuente":"A"}');
+  await page.getByRole('button', { name: 'Trabajar sin documento' }).click(); await expect(page.getByLabel('Editar banco JSON')).toHaveValue(JSON.stringify(bank)); await expect(page.getByRole('button', { name: 'Crear Quiz revisado' })).toBeDisabled();
   expect(a.documentId).not.toBe(b.documentId);
 });
 test('ST-03: Quiz answers and current question survive tools; activities do not share answers', async ({ page, baseURL }) => {
   const { id, create } = await setup(page, baseURL!); const a = await create(), b = await create(); await page.goto(`/materias/${id}`); await open(page, a.activityId);
-  await page.getByRole('radio', { name: 'cuatro', exact: true }).check(); await page.getByRole('button', { name: 'Siguiente', exact: true }).click(); await tool(page, 'Preparar banco'); await panel(page, 'Fuentes'); await panel(page, 'Estudio'); await page.getByRole('button', { name: 'Quiz y Crucigrama', exact: true }).click(); await expect(page.getByText('Pregunta 02 / 2', { exact: false })).toBeVisible();
+  await page.getByRole('radio', { name: 'cuatro', exact: true }).check(); await page.getByRole('button', { name: 'Siguiente', exact: true }).click(); await tool(page, 'Preparar banco'); await panel(page, 'Fuentes'); await panel(page, 'Estudio'); await page.getByRole('button', { name: 'Quiz y Crucigrama', exact: true }).click(); await tool(page, 'Catálogo'); await expect(page.getByText('Pregunta 02 / 2', { exact: false })).toBeVisible();
   await open(page, b.activityId); await expect(page.getByRole('radio', { name: 'cuatro', exact: true })).not.toBeChecked(); await open(page, a.activityId); await expect(page.getByText('Pregunta 02 / 2', { exact: false })).toBeVisible(); await page.getByRole('button', { name: 'Anterior', exact: true }).click(); await expect(page.getByRole('radio', { name: 'cuatro', exact: true })).toBeChecked(); await expect(page.locator('[data-study-player]')).toHaveCount(1);
 });
-test('ST-04: crossword cells and direction survive reading, tools and mobile viewport', async ({ page, baseURL }) => {
-  const { id, create } = await setup(page, baseURL!); const a = await create('CROSSWORD'); await page.goto(`/materias/${id}`); await open(page, a.activityId); const first = page.locator('[data-crossword-cell] input').first(); await first.fill('S'); await page.getByRole('button', { name: 'Entrada: horizontal' }).click(); await tool(page, 'Lectura'); await panel(page, 'Fuentes'); await page.setViewportSize({ width: 390, height: 844 }); await tool(page, 'Catálogo'); await expect(first).toHaveValue('S'); await expect(page.getByRole('button', { name: 'Entrada: vertical' })).toBeVisible(); await expect(page.locator('[data-study-player]')).toHaveCount(1);
+test('ST-04: crossword cells and direction survive tool switches and the mobile viewport', async ({ page, baseURL }) => {
+  const { id, create } = await setup(page, baseURL!); const a = await create('CROSSWORD'); await page.goto(`/materias/${id}`); await open(page, a.activityId); const first = page.locator('[data-crossword-cell] input').first(); await first.fill('S'); await page.getByRole('button', { name: 'Entrada: horizontal' }).click(); await tool(page, 'Intentos'); await panel(page, 'Fuentes'); await page.setViewportSize({ width: 390, height: 844 }); await tool(page, 'Catálogo'); await expect(first).toHaveValue('S'); await expect(page.getByRole('button', { name: 'Entrada: vertical' })).toBeVisible(); await expect(page.locator('[data-study-player]')).toHaveCount(1);
 });
 test('ST-09: encrypted recovery restores crossword cells, direction and the reviewed manual bank', async ({ page, baseURL }) => {
   const { id, create } = await setup(page, baseURL!); const a = await create('CROSSWORD'); await page.goto(`/materias/${id}`); await open(page, a.activityId); await page.locator('[data-crossword-cell] input').first().fill('S'); await page.getByRole('button', { name: 'Entrada: horizontal' }).click();
@@ -154,7 +158,7 @@ test('recovery: expiry and older versions are handled without restoring or overw
 
 test('recovery: session expiry preserves a locked copy for the same authenticated account', async ({ page, baseURL }) => {
   const { id, credentials } = await setup(page, baseURL!); await page.goto(`/materias/${id}`); await tool(page, 'Preparar banco'); await page.getByLabel('Editar banco JSON').fill('{"sesión":"recuperar"}'); await enable(page); await save(page);
-  await page.context().clearCookies(); page.once('dialog', d => d.accept()); await page.getByRole('button', { name: 'Catálogo', exact: true }).click(); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await expect(page).toHaveURL(/\/login/);
+  await page.context().clearCookies(); page.once('dialog', d => d.accept()); await openNotebookTool(page, 'catalog'); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await expect(page).toHaveURL(/\/login/);
   expect((await page.request.post('/api/bff/auth/login', { headers: headers(baseURL!), data: { email: credentials.email, password: credentials.password } })).status()).toBe(200); await page.goto(`/materias/${id}`); await unlock(page); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.getByLabel('Editar banco JSON')).toHaveValue('{"sesión":"recuperar"}');
 });
 
@@ -173,10 +177,10 @@ test('visual A: eight academic states in both themes at all eight requested size
     }
   }
   await captures('vacio');
-  const doc = await source(page.request, baseURL!, id, 'fuente-visual.pdf'); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Actualizar lista', exact: true }).click(); await page.getByRole('button', { name: 'Usar como fuente fuente-visual.pdf', exact: true }).click(); await captures('documento-seleccionado', 'Fuentes'); await panel(page, 'Aprendizaje'); await captures('lectura');
+  const doc = await source(page.request, baseURL!, id, 'fuente-visual.pdf'); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Actualizar lista', exact: true }).click(); await page.getByRole('button', { name: 'Ver documento fuente-visual.pdf', exact: true }).click(); await captures('documento-seleccionado', 'Fuentes'); await panel(page, 'Aprendizaje'); await captures('lectura');
   const a = await create(); await tool(page, 'Catálogo'); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await open(page, a.activityId); await page.getByRole('radio', { name: 'cuatro', exact: true }).check(); await captures('quiz');
   const c = await create('CROSSWORD'); await tool(page, 'Catálogo'); if ((await page.locator('.catalog-picker').getAttribute('open')) === null) await page.locator('.catalog-picker > summary').click(); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await open(page, c.activityId); await page.locator('[data-crossword-cell] input').first().fill('S'); await captures('crucigrama');
-  await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Quitar selección de fuente' }).click(); await tool(page, 'Preparar banco'); await page.getByLabel('Tema exacto del banco').fill('Repaso'); await page.getByLabel('Editar banco JSON').fill(JSON.stringify(bank)); await page.getByRole('button', { name: 'Validar y revisar banco' }).click(); await page.getByLabel('He revisado las preguntas', { exact: false }).check(); await captures('banco-revision');
+  await tool(page, 'Preparar banco'); await page.getByRole('button', { name: 'Trabajar sin documento' }).click(); await page.getByLabel('Tema exacto del banco').fill('Repaso'); await page.getByLabel('Editar banco JSON').fill(JSON.stringify(bank)); await page.getByRole('button', { name: 'Validar y revisar banco' }).click(); await page.getByLabel('He revisado las preguntas', { exact: false }).check(); await captures('banco-revision');
   await open(page, a.activityId); await finishWithPending(page); await expect(page.getByRole('region', { name: 'Evaluación de Spring' })).toBeVisible(); await captures('evaluacion');
   // Recovery modal capture uses no phrase and no secrets. Underlying academic state remains real.
   await page.getByRole('button', { name: 'Habilitar recuperación local', exact: true }).click();
@@ -189,20 +193,22 @@ test('visual A: eight academic states in both themes at all eight requested size
 
 test('documental: scanned READY source displays its OCR warning in the central reader', async ({ page, baseURL }) => {
   const { id } = await setup(page, baseURL!);
-  const buffer = await readFile(new URL('../../../.cache/phase2-fixtures/scanned.pdf', import.meta.url));
+  const buffer = await readFile(new URL('../fixtures/documents/scanned.pdf', import.meta.url));
   await source(page.request, baseURL!, id, 'escaneado-h6.pdf', buffer);
-  await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Ver texto', exact: true }).click();
-  await expect(page.locator('.academic-reading')).toContainText('Se aplicó reconocimiento OCR.');
-  await expect(page.locator('.academic-reading iframe, .academic-reading object, .academic-reading embed')).toHaveCount(0);
+  await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Ver documento escaneado-h6.pdf', exact: true }).click();
+  const reader = page.getByRole('article', { name: 'escaneado-h6.pdf' });
+  await expect(reader.locator('canvas[data-rendered=true]')).toBeVisible();
+  await reader.getByText('Leer texto extraído', { exact: true }).click();
+  await expect(reader).toContainText('Se aplicó reconocimiento OCR.');
 });
 
 test('documental: uploaded quarantine becomes FAILED safely and offers an explicit retry', async ({ page, baseURL }, info) => {
   const { id } = await setup(page, baseURL!);
-  const buffer = await readFile(new URL('../../../.cache/phase2-fixtures/blank.pdf', import.meta.url));
+  const buffer = await readFile(new URL('../fixtures/documents/blank.pdf', import.meta.url));
   const response = await page.request.post(`/api/files/subjects/${id}/documents`, { headers: headers(baseURL!), multipart: { file: { name: 'sin-texto-h6.pdf', mimeType: 'application/pdf', buffer } } }); expect(response.status()).toBe(201);
   await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); const row = page.locator('.document-list > li').filter({ hasText: 'sin-texto-h6.pdf' });
-  await expect(row.getByText('Cargado', { exact: true })).toBeVisible(); await expect(row).toContainText('cuarentena'); await expect(row.getByRole('button', { name: /Descargar|Usar como fuente/ })).toHaveCount(0);
-  await row.getByRole('button', { name: 'Procesar', exact: true }).click(); await expect(row.getByText('Procesamiento fallido', { exact: true })).toBeVisible({ timeout: 60_000 }); await expect(row.getByRole('button', { name: 'Reintentar procesamiento', exact: true })).toBeEnabled(); await expect(row.getByRole('button', { name: /Descargar|Usar como fuente/ })).toHaveCount(0); await expect(row).toContainText('No se encontró texto reconocible');
+  await expect(row.getByText('Cargado', { exact: true })).toBeVisible(); await expect(row).toContainText('cuarentena'); await expect(row.getByRole('button', { name: /Descargar|Ver documento/ })).toHaveCount(0);
+  await row.getByRole('button', { name: 'Procesar', exact: true }).click(); await expect(row.getByText('Procesamiento fallido', { exact: true })).toBeVisible({ timeout: 60_000 }); await expect(row.getByRole('button', { name: 'Reintentar procesamiento', exact: true })).toBeEnabled(); await expect(row.getByRole('button', { name: /Descargar|Ver documento/ })).toHaveCount(0); await expect(row).toContainText('No se encontró texto reconocible');
   await page.screenshot({ path: `${process.env.ACADEMIC_EVIDENCE_DIR ?? "../docs/design/evidencias/h6-3"}/${info.project.name}/fuente-failed.png`, fullPage: true });
   for (const theme of ['light','dark']) {
     await page.evaluate(value=>{document.documentElement.dataset.theme=value;},theme);

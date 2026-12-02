@@ -1,3 +1,4 @@
+import { openNotebookTool } from './notebook';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -29,7 +30,7 @@ test('H6-4: real session revocation, every cancel avoids mutation; revoke-all cl
     expect((await second.request.post('/api/bff/auth/login',{headers,data:{email:credentials.email,password:credentials.password}})).status()).toBe(200);
     const sessions=await (await page.request.get('/api/bff/users/me/sessions')).json(); const target=sessions.find((s:{id:string})=>s.id!==current).id;
     const subject=await (await page.request.post('/api/bff/subjects',{headers,data:{name:'Continuidad académica H6-4'}})).json();
-    await page.goto(`/materias/${subject.id}`); await page.getByRole('button',{name:'Preparar banco',exact:true}).click(); await page.getByLabel('Editar banco JSON').fill('{"borrador":"conservar en cancelación"}');
+    await page.goto(`/materias/${subject.id}`); await openNotebookTool(page, 'bank'); await page.getByLabel('Editar banco JSON').fill('{"borrador":"conservar en cancelación"}');
     await page.getByRole('button',{name:'Habilitar recuperación local',exact:true}).click(); await page.getByLabel('Frase local de recuperación').fill('Frase local sintética para H6 cuatro'); await page.getByLabel('Autorizo una copia local cifrada').check(); await page.getByRole('button',{name:'Habilitar copia cifrada',exact:true}).click(); await expect(page.getByRole('button',{name:'Guardar copia ahora'})).toBeVisible(); await page.getByRole('button',{name:'Guardar copia ahora'}).click(); await expect(page.locator('.academic-recovery > p')).toContainText('Copia cifrada guardada');
     page.once('dialog',dialog=>dialog.accept()); await page.goto('/sesiones');
     await expect(page.getByRole('button',{name:'Cerrar esta sesión',exact:true})).toHaveCount(2); expect(await copies(page)).toBe(1);
