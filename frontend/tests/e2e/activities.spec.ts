@@ -23,7 +23,7 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
   await page.screenshot({ path: `../.cache/h4-empty-${info.project.name}.png`, fullPage: true });
   await expect(page.getByRole('heading', { name: 'Lectura académica' })).toBeVisible();
   await openNotebookTool(page, 'catalog');
-  await expect(page.getByText('Todavía no hay actividades.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Todavía no hay actividades publicadas.', { exact: true })).toBeVisible();
   if (await page.getByRole('navigation', { name: 'Paneles del cuaderno' }).isVisible()) await page.getByRole('button', { name: 'Fuentes', exact: true }).click();
   await page.getByText('Añadir documento', { exact: true }).click();
   await page.getByLabel('Seleccionar documento').setInputFiles({ name: 'astronomia-h4.pdf', mimeType: 'application/pdf', buffer: pdf() });

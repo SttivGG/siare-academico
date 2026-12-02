@@ -145,7 +145,11 @@ test('ST-10: a retained encrypted A copy is unavailable to B and restores only a
 });
 
 test('DT-01: real catalog contract has no date and never renders a fictitious one', async ({ page, baseURL }) => {
-  const { id, create } = await setup(page, baseURL!); await create(); const catalog = await (await page.request.get(`/api/bff/subjects/${id}/activities?limit=20`)).json(); expect(Object.keys(catalog.items[0]).sort()).toEqual(['activityId', 'available', 'subjectId', 'title', 'type']); await page.goto(`/materias/${id}`); await expect(page.locator('.activity-card')).toHaveCount(1); await expect(page.locator('.activity-card')).not.toContainText(/Invalid Date|Creada el|\d{1,2}\/\d{1,2}\/\d{4}/);
+  const { id, create } = await setup(page, baseURL!); await create(); const catalog = await (await page.request.get(`/api/bff/subjects/${id}/activities?limit=20`)).json(); expect(Object.keys(catalog.items[0]).sort()).toEqual(['activityId', 'available', 'subjectId', 'title', 'type']);
+  await page.goto(`/materias/${id}`);
+  await tool(page, 'Catálogo');
+  await expect(page.locator('.activity-card')).toHaveCount(1);
+  await expect(page.locator('.activity-card')).not.toContainText(/Invalid Date|Creada el|\d{1,2}\/\d{1,2}\/\d{4}/);
 });
 
 test('recovery: expiry and older versions are handled without restoring or overwriting live work', async ({ page, baseURL }) => {

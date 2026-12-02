@@ -41,14 +41,18 @@ test('SIARE glass: rendered backgrounds transmit through every primary surface; 
           const text=[...el.childNodes].find(n=>n.nodeType===Node.TEXT_NODE && n.textContent?.trim());if(!text)return [];
           const range=document.createRange();range.selectNodeContents(text);
           ctx.clearRect(0,0,1,1);ctx.fillStyle=css.color;ctx.fillRect(0,0,1,1);
-          return [...range.getClientRects()].filter(rect=>rect.width>0 && rect.height>0 && rect.y>=0).map(rect=>({text:text.textContent!.trim(),color:[...ctx.getImageData(0,0,1,1).data].slice(0,3),x:rect.x+scrollX,y:rect.y+scrollY,width:rect.width,height:rect.height,target:parseFloat(css.fontSize)>=24 || parseFloat(css.fontSize)>=18.66 && parseInt(css.fontWeight)>=700?3:4.5}));
+          const inPanelNavigation = !!el.closest('nav[aria-label="Paneles del cuaderno"]');
+          return [...range.getClientRects()].filter(rect=>rect.width>0 && rect.height>0 && rect.y>=0).map(rect=>({text:text.textContent!.trim(),color:[...ctx.getImageData(0,0,1,1).data].slice(0,3),x:rect.x+scrollX,y:rect.y+scrollY,width:rect.width,height:rect.height,target:parseFloat(css.fontSize)>=24 || parseFloat(css.fontSize)>=18.66 && parseInt(css.fontWeight)>=700?3:4.5,inPanelNavigation}));
         });
       });
-      // Fixed navigation overlays content in a full-page screenshot; measure the
-      // underlying text as it is read after scrolling it above the navigation.
-      const hide=await page.addStyleTag({content:'main h1,main h2,main h3,main h4,main p,main span,main label,main a,main button,main summary,main dt,main dd,footer { color:transparent!important;text-shadow:none!important; } [class*="_workspaceNavigation"],main input[type=checkbox],main input[type=radio] {visibility:hidden!important;}'});
-      const {data,info:png}=await sharp(await page.screenshot({fullPage:true})).removeAlpha().raw().toBuffer({resolveWithObject:true});
+      const hide=await page.addStyleTag({content:'main h1,main h2,main h3,main h4,main p,main span,main label,main a,main button,main summary,main dt,main dd,footer { color:transparent!important;text-shadow:none!important; } main input[type=checkbox],main input[type=radio] {visibility:hidden!important;}'});
+      const backgrounds = () => page.screenshot({ fullPage: true }).then(image => sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true }));
+      // Sample the fixed controls on their own surface and the content behind them separately.
+      const navigationBackground = items.some(item => item.inPanelNavigation) ? await backgrounds() : null;
+      const hideNavigation = navigationBackground && await page.addStyleTag({ content: 'nav[aria-label="Paneles del cuaderno"] { visibility:hidden!important; }' });
+      const contentBackground = await backgrounds();
       for(const item of items){
+        const { data, info: png } = item.inPanelNavigation && navigationBackground ? navigationBackground : contentBackground;
         let minimum=Infinity;
         for(let y=Math.ceil(item.y+3);y<Math.min(png.height,item.y+item.height-3);y+=4)for(let x=Math.max(0,Math.ceil(item.x+3));x<Math.min(png.width,item.x+item.width-3);x+=4){
           const at=(y*png.width+x)*3;const a=luminance(item.color),b=luminance([...data.subarray(at,at+3)]);minimum=Math.min(minimum,(Math.max(a,b)+.05)/(Math.min(a,b)+.05));
@@ -56,6 +60,7 @@ test('SIARE glass: rendered backgrounds transmit through every primary surface; 
         const result={name,theme,width,text:item.text,ratio:Number(minimum.toFixed(2)),target:item.target};contrasts.push(result);
         if(minimum+0.01<item.target)failures.push(result);
       }
+      await hideNavigation?.evaluate(el => el.remove());
       await hide.evaluate(el=>el.remove());
       // Hide children only for an empty optical probe, preserving the actual surface.
       const panel=name==='landing'?page.locator('[role=tabpanel]').locator('..'):page.locator(surface).first();
