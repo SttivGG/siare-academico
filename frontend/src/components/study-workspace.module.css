@@ -29,6 +29,7 @@
   container: study / inline-size;
   display: grid;
   gap: 20px;
+  inline-size: 100%;
   max-inline-size: 1316px;
   min-inline-size: 0;
   margin-inline: auto;
