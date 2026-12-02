@@ -1,21 +1,15 @@
 "use client";
 
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { useAcademic } from './academic-provider';
 import { api } from '../lib/api';
-import { clueCells, crosswordAnswers, freezeSubmission, normalize, type Activity, type CrosswordActivity, type Evaluation, type Submission } from '../lib/activities';
+import { clueCells, crosswordAnswers, normalize, type Activity, type CrosswordActivity, type Evaluation, type QuizActivity } from '../lib/activities';
+import { Journey, optionLetter, QuestionBar, StepButtons, StudyHeading, StudyPrompt, StudyText } from './study-workspace';
+import { EvaluationView, SourceReference } from './study-results';
+import { Dialog } from './ui/dialog';
+import styles from './study-workspace.module.css';
 
-export function EvaluationView({ result }: { result: Evaluation }) {
-  return <section aria-label="Evaluación de Spring" className="evaluation">
-    <h3>Resultado del intento</h3><p role="status" className="result-score">{result.percentage}% <span>{result.points} de {result.total} aciertos</span></p>
-    <p>{result.feedback}</p><p className="hint identity-id">Intento: {result.attemptId}</p>
-    <p className="hint">{Number.isFinite(Date.parse(result.occurredAt)) ? new Date(result.occurredAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' }) : 'Fecha no disponible'}</p>
-    <ul className="feedback-list">{result.items.map(item => <li key={item.id}><strong>{item.id}: {item.correct ? 'Correcta' : 'Por repasar'}</strong>
-      <p>Tu respuesta: {item.submitted || 'Sin respuesta'}</p><p>Respuesta esperada: {item.expected}</p><p>{item.rationale}</p><p className="hint">{item.feedback}</p></li>)}</ul>
-  </section>;
-}
-
-function CrosswordGrid({ activity, cells, onChange, locked, direction, setDirection }: { activity: CrosswordActivity; cells: Record<string, string>; onChange: (cells: Record<string, string>) => void; locked: boolean; direction: 'ACROSS' | 'DOWN'; setDirection: (direction: 'ACROSS' | 'DOWN') => void }) {
+function CrosswordGrid({ activity, cells, onChange, locked, direction, setDirection, children }: { activity: CrosswordActivity; cells: Record<string, string>; onChange: (cells: Record<string, string>) => void; locked: boolean; direction: 'ACROSS' | 'DOWN'; setDirection: (direction: 'ACROSS' | 'DOWN') => void; children: ReactNode }) {
   const refs = useRef<Record<string, HTMLInputElement | null>>({});
   const helpId = useId(), cluePrefix = useId();
   const [focusedCell, setFocusedCell] = useState('');
@@ -26,16 +20,18 @@ function CrosswordGrid({ activity, cells, onChange, locked, direction, setDirect
   function move(row: number, column: number, dr: number, dc: number) {
     refs.current[`${row + dr}:${column + dc}`]?.focus();
   }
-  return <div className="crossword">
-    <p className="hint" id={helpId}>Escribe una letra por celda. Usa las flechas para moverte, Retroceso para borrar y Enter para cambiar de dirección. Las palabras incompletas se envían sin respuesta.</p>
-    <div className="actions"><button type="button" className="button secondary" onClick={() => setDirection(direction === 'ACROSS' ? 'DOWN' : 'ACROSS')}>Entrada: {direction === 'ACROSS' ? 'horizontal' : 'vertical'}</button></div>
-    <div className="crossword-scroll" role="region" aria-label="Cuadrícula del crucigrama" tabIndex={0}>
-      <div className="crossword-grid" style={{ gridTemplateColumns: `repeat(${columns}, 2.8rem)` }}>
+  return <div className={styles.workspace}>
+    <section className={styles.card} aria-label="Tablero">
+      <div className={styles.cardBar}><p className={styles.counter}>Tu tablero</p><span className={styles.badge}>{rows} × {columns}</span></div>
+      <div className={styles.body}>
+    <p className={styles.muted} id={helpId}>Escribe una letra por celda. Usa las flechas para moverte, Retroceso para borrar y Enter para cambiar de dirección. Las palabras incompletas se envían sin respuesta.</p>
+    <div className={styles.crosswordScroll} role="region" aria-label="Cuadrícula del crucigrama" tabIndex={0}>
+      <div className={styles.crosswordGrid} style={{ gridTemplateColumns: `repeat(${columns}, 2.75rem)` }}>
         {Array.from({ length: rows * columns }, (_, index) => {
           const row = Math.floor(index / columns), column = index % columns, key = `${row}:${column}`;
-          if (!available.has(key)) return <div className="crossword-block" key={key} aria-hidden="true" />;
+          if (!available.has(key)) return <div className={styles.block} key={key} aria-hidden="true" />;
           const number = clues.find(c => c.row === row && c.column === column)?.number;
-          return <div className="crossword-cell" data-active-word={currentCells.has(key) || undefined} key={key}>{number && <span aria-hidden="true">{number}</span>}
+          return <div className={styles.cell} data-crossword-cell data-active-word={currentCells.has(key) || undefined} key={key}>{number && <span aria-hidden="true">{number}</span>}
             <input ref={el => { refs.current[key] = el; }} aria-label={`Fila ${row + 1}, columna ${column + 1}${number ? `, inicio ${number}` : ''}`} aria-describedby={`${helpId}${currentClue && currentCells.has(key) ? ` ${cluePrefix}-${currentClue.id}` : ''}`} onFocus={() => setFocusedCell(key)}
               value={cells[key] ?? ''} disabled={locked} autoComplete="off" autoCapitalize="characters" spellCheck={false}
               onChange={e => { const value = normalize(e.target.value).replace(/[^A-ZÑ]/g, '').slice(-1); onChange({ ...cells, [key]: value }); if (value) move(row, column, direction === 'DOWN' ? 1 : 0, direction === 'ACROSS' ? 1 : 0); }}
@@ -49,11 +45,62 @@ function CrosswordGrid({ activity, cells, onChange, locked, direction, setDirect
         })}
       </div>
     </div>
-    {(['ACROSS', 'DOWN'] as const).map(dir => <section key={dir}><h3>{dir === 'ACROSS' ? 'Horizontales' : 'Verticales'}</h3>
-      <ul className="clue-list">{clues.filter(c => c.direction === dir).map(clue => <li key={clue.id}>
-        <button type="button" id={`${cluePrefix}-${clue.id}`} className="clue-button" aria-current={currentClue?.id === clue.id || undefined} disabled={locked} onClick={() => { setDirection(dir); refs.current[clueCells(clue)[0]]?.focus(); }}><strong>{clue.number}.</strong> {clue.clue} <span className="hint">({clue.length} letras)</span></button>
-        {clue.source && <p className="hint">Fuente: {clue.source.reference} · fragmento {clue.source.fragmentIndex}</p>}
+      </div>
+      <div className={styles.cardFooter}><button type="button" className={styles.secondary} disabled={locked} onClick={() => setDirection(direction === 'ACROSS' ? 'DOWN' : 'ACROSS')}>Entrada: {direction === 'ACROSS' ? 'horizontal' : 'vertical'}</button></div>
+    </section>
+    <aside className={styles.sidebox} aria-label="Pistas del crucigrama">
+    <h4>Tu recorrido</h4>
+    <div className={styles.sessionMeta} role="status"><span>{Object.keys(crosswordAnswers(clues, cells)).length} de {clues.length}</span><span>términos completos</span></div>
+    {(['ACROSS', 'DOWN'] as const).map(dir => <section key={dir}><h5>{dir === 'ACROSS' ? 'Horizontales' : 'Verticales'}</h5>
+      <ul className={styles.clueList}>{clues.filter(c => c.direction === dir).map(clue => <li key={clue.id}>
+        <button type="button" id={`${cluePrefix}-${clue.id}`} aria-current={currentClue?.id === clue.id || undefined} disabled={locked} onClick={() => { setDirection(dir); refs.current[clueCells(clue)[0]]?.focus(); }}><strong>{clue.number}.</strong> {clue.clue} <span className={styles.muted}>({clue.length} letras)</span></button>
+        {clue.source && <p className={styles.muted}>{clue.source.reference}{clue.source.fragmentIndex != null && ` · fragmento ${clue.source.fragmentIndex}`}</p>}
       </li>)}</ul></section>)}
+    {children}
+    </aside>
+  </div>;
+}
+
+function QuizPlayer({ activity, index, answers, onAnswer, onNavigate, locked, heading, children }: {
+  activity: QuizActivity; index: number; answers: Record<string, string>; onAnswer: (id: string, value: string) => void;
+  onNavigate: (index: number) => void; locked: boolean; heading: Ref<HTMLHeadingElement>; children: ReactNode;
+}) {
+  const questionId = useId();
+  const { questions } = activity.content;
+  const question = questions[index];
+  if (!question) return <p role="status">Esta actividad no tiene preguntas disponibles.</p>;
+  const pendingAfter = questions.findIndex((item, position) => position > index && !answers[item.id]);
+  const skipTo = pendingAfter < 0 ? questions.findIndex((item, position) => position !== index && !answers[item.id]) : pendingAfter;
+  return <div className={styles.workspace}>
+    <section className={styles.card} aria-labelledby={questionId}>
+      <QuestionBar index={index} total={questions.length} kind="Una sola respuesta" />
+      <div className={styles.body}>
+        <p className={styles.topic}>{question.topic}</p>
+        <StudyPrompt value={question.prompt} id={questionId} headingRef={heading} />
+        <fieldset className={styles.options} disabled={locked}>
+          <legend>Selecciona una única respuesta.</legend>
+          {question.options.map((option, position) => {
+            const selected = answers[question.id] === option.id;
+            const letter = optionLetter(position);
+            return <label key={option.id} className={styles.option}>
+              <span className={styles.letter} aria-hidden="true">{letter}</span>
+              <span className={styles.optionText}>
+                <StudyText value={option.text} option />
+                {selected && <span className={styles.optionStatus} aria-hidden="true">Seleccionada</span>}
+              </span>
+              <input type="radio" name="answer" value={option.id} checked={selected} onChange={() => onAnswer(question.id, option.id)} />
+            </label>;
+          })}
+        </fieldset>
+        {question.source && <SourceReference source={question.source} />}
+      </div>
+      <StepButtons index={index} total={questions.length} onNavigate={onNavigate}>
+        {!locked && !answers[question.id] && skipTo >= 0 && <button type="button" className={styles.secondary}
+          onClick={() => onNavigate(skipTo)}>Saltar por ahora</button>}
+      </StepButtons>
+    </section>
+    <Journey statuses={questions.map(item => answers[item.id] ? 'answered' : 'pending')} current={index}
+      legend={['answered', 'pending']} completedLabel="respondidas" onNavigate={onNavigate}>{children}</Journey>
   </div>;
 }
 
@@ -62,36 +109,59 @@ export function ActivityPlayer({ activity, archived }: { activity: Activity; arc
   const attempt = state.attempts[activity.activityId];
   const { answers, cells, index, result, error, direction } = attempt;
   const pending = attempt.status === 'sending', locked = !!attempt.frozen;
-  const setAnswers = (answers: Record<string, string>) => controller.attempt(activity.activityId, { answers });
-  const setCells = (cells: Record<string, string>) => controller.attempt(activity.activityId, { cells });
-  const setIndex = (index: number) => controller.attempt(activity.activityId, { index });
-  const setDirection = (direction: 'ACROSS' | 'DOWN') => controller.attempt(activity.activityId, { direction });
+  const [confirm, setConfirm] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const questionId = useId();
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  const title = useRef<HTMLHeadingElement>(null);
+  const resultTitle = useRef<HTMLHeadingElement>(null);
+  const questionIndex = activity.type === 'QUIZ' ? Math.min(Math.max(0, index), activity.content.questions.length - 1) : 0;
+  const remaining = activity.type === 'QUIZ'
+    ? activity.content.questions.filter(question => !answers[question.id]).length
+    : activity.content.clues.length - Object.keys(crosswordAnswers(activity.content.clues, cells)).length;
+
+  async function send() {
+    setConfirm(false);
     await controller.submit(activity.activityId, body => api<Evaluation>(`activities/${activity.activityId}/submissions`, 'POST', body), recovery.getSnapshot().enabled ? recovery.flush : undefined);
+    requestAnimationFrame(() => resultTitle.current?.focus());
   }
-  function navigate(next: number) { setIndex(next); requestAnimationFrame(() => heading.current?.focus()); }
-  return <div className="activity-player">
-    <h3 tabIndex={-1}>{activity.type === 'QUIZ' ? 'Quiz' : 'Crucigrama'} · {activity.title}</h3>
-    {result ? <><EvaluationView result={result} />{!archived && <button className="button secondary" onClick={() => { controller.restart(activity.activityId); }}>Nuevo intento</button>}</>
-      : <form onSubmit={submit} aria-busy={pending}>
-        {activity.type === 'QUIZ' ? (() => { const question = activity.content.questions[index]; return <>
-          <p className="hint" role="status">Pregunta {index + 1} de {activity.content.questions.length} · {Object.keys(answers).length} respondidas</p>
-          <progress aria-label="Preguntas respondidas" value={Object.keys(answers).length} max={activity.content.questions.length} />
-          <h4 id={questionId} ref={heading} tabIndex={-1}>{question.prompt}</h4>
-          <fieldset className="quiz-options" aria-labelledby={questionId} disabled={locked || archived}><legend className="sr-only">Opciones para {question.id}</legend>
-            {question.options.map(option => <label key={option.id} className={answers[question.id] === option.id ? 'selected' : ''}>
-              <input type="radio" name={question.id} value={option.id} checked={answers[question.id] === option.id} onChange={() => setAnswers({ ...answers, [question.id]: option.id })} />{option.text}</label>)}
-          </fieldset>{question.source && <p className="hint">Fuente: {question.source.reference} · fragmento {question.source.fragmentIndex}</p>}
-          <div className="actions"><button type="button" className="button secondary" disabled={index === 0} onClick={() => navigate(index - 1)}>Anterior</button>
-            <button type="button" className="button secondary" disabled={index === activity.content.questions.length - 1} onClick={() => navigate(index + 1)}>Siguiente</button></div>
-        </>; })() : <CrosswordGrid activity={activity} direction={direction} setDirection={setDirection} cells={cells} onChange={setCells} locked={locked || archived} />}
-        <p className="hint">Spring evaluará las respuestas al enviar. Las omisiones cuentan como error.</p>
-        {error && <p className="notice error" role="alert">{error} Reintenta el envío; se conservarán la clave y las respuestas originales.</p>}
-        {locked && !pending && <p className="notice">Envío pendiente de confirmación. Las respuestas permanecen bloqueadas para poder reintentar exactamente el mismo intento.</p>}
-        <button className="button primary full" type="submit" aria-busy={pending || undefined} disabled={pending || archived && !locked}>{pending ? 'Obteniendo evaluación…' : locked ? 'Reintentar envío' : 'Enviar respuestas'}</button>
-      </form>}
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (pending || (archived && !locked)) return;
+    if (remaining > 0 && !locked) setConfirm(true);
+    else void send();
+  }
+  function navigate(next: number) {
+    controller.attempt(activity.activityId, { index: next });
+    requestAnimationFrame(() => heading.current?.focus());
+  }
+  const finish = <>
+    <p className={styles.muted}>La calificación y las explicaciones aparecen al finalizar.</p>
+    {error && <p className="notice error" role="alert">{error} Puedes reintentar con las respuestas ya registradas.</p>}
+    {locked && !pending && <p className={styles.muted}>El envío está pendiente de confirmación. Las respuestas están bloqueadas.</p>}
+    <button className={styles.secondary} type="submit" disabled={pending || (archived && !locked)}>
+      {pending ? 'Obteniendo evaluación…' : locked ? 'Reintentar envío' : 'Finalizar y calificar'}
+    </button>
+  </>;
+  return <div className={styles.study} data-study-player>
+    <StudyHeading label={activity.type === 'QUIZ' ? 'Estudiar · Quiz' : 'Estudiar · Crucigrama'}
+      title={<h3 ref={title} tabIndex={-1} data-study-title>{activity.title}</h3>} />
+    {result ? <EvaluationView result={result} activity={activity} headingRef={resultTitle}>
+      {!archived && <div className={styles.actions}><button className={styles.secondary} onClick={() => {
+        controller.restart(activity.activityId);
+        requestAnimationFrame(() => (heading.current ?? title.current)?.focus());
+      }}>Nuevo intento</button></div>}
+    </EvaluationView> : <form aria-busy={pending} onSubmit={submit}>
+      {activity.type === 'QUIZ'
+        ? <QuizPlayer activity={activity} index={questionIndex} answers={answers} locked={locked || archived}
+            heading={heading} onAnswer={(id, value) => controller.attempt(activity.activityId, { answers: { ...answers, [id]: value } })}
+            onNavigate={navigate}>{finish}</QuizPlayer>
+        : <CrosswordGrid activity={activity} direction={direction} cells={cells} locked={locked || archived}
+            setDirection={direction => controller.attempt(activity.activityId, { direction })}
+            onChange={cells => controller.attempt(activity.activityId, { cells })}>{finish}</CrosswordGrid>}
+    </form>}
+    <Dialog open={confirm} title="¿Finalizar con respuestas pendientes?" onClose={() => setConfirm(false)}
+      actions={<><button type="button" className={styles.secondary} autoFocus onClick={() => setConfirm(false)}>Volver a la actividad</button>
+        <button type="button" className={styles.primary} onClick={() => void send()}>Finalizar y calificar</button></>}>
+      <p>Respuestas pendientes: {remaining}. Cada una cuenta como cero puntos.</p>
+    </Dialog>
   </div>;
 }

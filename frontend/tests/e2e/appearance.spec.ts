@@ -171,7 +171,7 @@ test('ST-03/04/05: real Quiz and Crossword components retain nodes and answers w
   await page.goto(`/materias/${subject}`);
   async function open(id:string){const picker=page.locator('.catalog-picker');if(await picker.getAttribute('open')===null)await picker.locator('summary').click();await page.locator(`[data-activity-id="${id}"]`).click();}
   await open(ids[0]);await page.getByRole('radio',{name:'Primera opción',exact:true}).check();
-  const quizNode=await page.locator('.activity-player').elementHandle();
+  const quizNode=await page.locator('[data-study-player]').elementHandle();
   const settings=await context.newPage();await settings.goto('/configuracion/apariencia');
   await settings.getByRole('radio',{name:'Biblioteca moderna',exact:true}).check();await range(settings,'Transparencia del cristal','20');
   await expect(page.locator('html')).toHaveAttribute('data-background','library');await expect(page.getByRole('radio',{name:'Primera opción',exact:true})).toBeChecked();
@@ -180,11 +180,11 @@ test('ST-03/04/05: real Quiz and Crossword components retain nodes and answers w
   await page.setViewportSize({width:1440,height:900});
   await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await page.getByRole('button',{name:'Siguiente',exact:true}).click();
   await page.setViewportSize(originalViewport);expect(await quizNode!.evaluate(el=>el.isConnected)).toBe(true);
-  await open(ids[1]);const first=page.locator('.crossword-cell input').first();await first.fill('S');const cell=await first.elementHandle();
+  await open(ids[1]);const first=page.locator('[data-crossword-cell] input').first();await first.fill('S');const cell=await first.elementHandle();
   await settings.getByRole('radio',{name:'Aprendizaje colaborativo',exact:true}).check();await range(settings,'Desenfoque','24');await settings.getByRole('combobox',{name:'Tema',exact:true}).selectOption('dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');expect(await cell!.evaluate(el=>el.isConnected)).toBe(true);await expect(first).toHaveValue('S');
   await page.screenshot({path:`${output}/crossword-background-dark.jpg`,quality:82});
-  await open(ids[0]);await expect(page.getByText('Pregunta 2 de 2',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Anterior',exact:true}).click();await expect(page.getByRole('radio',{name:'Primera opción',exact:true})).toBeChecked();
+  await open(ids[0]);await expect(page.getByText('Pregunta 02 / 2',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Anterior',exact:true}).click();await expect(page.getByRole('radio',{name:'Primera opción',exact:true})).toBeChecked();
   await settings.close();
 });
 

@@ -98,3 +98,9 @@
   .appShell { scroll-padding-block-end: calc(90px + env(safe-area-inset-bottom)); }
 }
 /* Glass fallback lives in shared tokens. */
+.workspaceNavigation[hidden] { display: none; }
+.workspaceColumns[data-study-focused] { display: block; padding-block-end: 16px; max-inline-size: 1316px; margin-inline: auto; }
+.workspaceColumns[data-study-focused] > section:nth-child(2) { display: block; }
+.workspaceColumns[data-study-focused] > section:is(:first-child, :last-child) { display: none; }
+.workspaceColumns[data-study-focused] :global(.learning-panel) { padding: 0; border: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.workspaceColumns[data-study-focused] :global(.learning-panel::before) { display: none; }

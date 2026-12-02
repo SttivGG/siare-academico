@@ -169,7 +169,7 @@ async function testActivity(context, page, kind, docs, studentId, scenario = {})
       const text = panel.getByLabel(quiz ? 'Enunciado' : 'Pista', { exact: true }).first();
       await text.fill((await text.inputValue()) + ' [revisada H7-E]');
       const edited = await waitResponse(page, 'PUT', '/api/bff/activity-drafts/' + draft.draftId,
-        () => panel.getByRole('button', { name: 'Guardar revisión', exact: true }).click());
+        () => panel.getByRole('button', { name: 'Guardar cambios', exact: true }).click());
       draft = edited.body;
       assert.equal(draft.draftRevision, 2);
       const conflict = await prepare(context, '/activity-drafts/' + draft.draftId, {
@@ -199,7 +199,7 @@ async function testActivity(context, page, kind, docs, studentId, scenario = {})
   assert.equal(activity.type, kind);
   assert.doesNotMatch(JSON.stringify(activity.content), /"correctOptionId"|"answer"|"quote"/);
   await panel.getByRole('button', { name: 'Resolver actividad', exact: true }).click();
-  const player = page.locator('.activity-player');
+  const player = page.locator('[data-study-player]');
   await expect(player).toBeVisible();
   const answers = {};
   if (quiz) {
@@ -228,7 +228,7 @@ async function testActivity(context, page, kind, docs, studentId, scenario = {})
     for (const [cell, letter] of cells) await grid.getByRole('textbox', { name: new RegExp('^' + cell + '(?:, inicio [0-9]+)?$') }).fill(letter);
   }
   const attempt = await waitResponse(page, 'POST', '/api/bff/activities/' + stage.published + '/submissions',
-    () => player.getByRole('button', { name: 'Enviar respuestas', exact: true }).click());
+    () => player.getByRole('button', { name: 'Finalizar y calificar', exact: true }).click());
   assert.equal(attempt.body.percentage, 100);
   const stored = await prepare(context, '/activities/' + stage.published + '/submissions/' + attempt.body.attemptId);
   assert.equal(stored.percentage, 100);

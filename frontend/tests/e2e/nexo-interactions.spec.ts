@@ -46,15 +46,15 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
   await page.goto(`/materias/${id}`); await learning(page);
   async function open(activity: string) {
     const picker = page.locator('.catalog-picker'); if (await picker.getAttribute('open') === null) await picker.locator('summary').click();
-    await page.locator(`[data-activity-id="${activity}"]`).click(); await expect(page.locator('.activity-player > h3')).toBeFocused();
+    await page.locator(`[data-activity-id="${activity}"]`).click(); await expect(page.locator('[data-study-title]')).toBeFocused();
   }
   await open(quiz); await page.getByRole('radio', { name:'Primera opción' }).focus(); await page.keyboard.press('Space');
   await expect(page.getByRole('progressbar', { name:'Preguntas respondidas' })).toHaveAttribute('value','1');
-  const firstPrompt = await page.locator('.activity-player h4').textContent();
-  await page.getByRole('button',{name:'Siguiente',exact:true}).click(); await expect(page.locator('.activity-player h4')).toBeFocused();
-  await expect(page.locator('.activity-player h4')).not.toHaveText(firstPrompt!);
+  const firstPrompt = await page.locator('[data-study-prompt]').textContent();
+  await page.getByRole('button',{name:'Siguiente',exact:true}).click(); await expect(page.locator('[data-study-prompt]')).toBeFocused();
+  await expect(page.locator('[data-study-prompt]')).not.toHaveText(firstPrompt!);
   await page.getByRole('button',{name:'Anterior',exact:true}).click(); await expect(page.getByRole('radio',{name:'Primera opción'})).toBeChecked();
-  await open(crossword); const clue = page.locator('.clue-button').first(); await clue.click();
+  await open(crossword); const clue = page.locator('[aria-label="Pistas del crucigrama"] li button').first(); await clue.click();
   await expect(clue).toHaveAttribute('aria-current','true');
   const firstCell = page.locator('input:focus'); await expect(firstCell).toHaveAttribute('aria-describedby',new RegExp((await clue.getAttribute('id'))!.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   await page.keyboard.type('S');
@@ -65,7 +65,7 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await clue.click(); const focused = page.locator('input:focus');
       const rect = await focused.boundingBox(); expect(rect!.y + rect!.height).toBeLessThan(height - (width<=700 ? 62 : 0));
-      await expect(page.locator('.crossword-cell[data-active-word=true]').first()).toBeVisible();
+      await expect(page.locator('[data-crossword-cell][data-active-word=true]').first()).toBeVisible();
     }
   }
   await page.emulateMedia({ reducedMotion:'reduce',forcedColors:'active' }); await clue.click();
@@ -75,9 +75,10 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
   let submissions=0; let release!:()=>void;
   const gate = new Promise<void>(resolve=>{release=resolve;});
   await page.route(`**/api/bff/activities/${quiz}/submissions`,async route=>{submissions++;await gate;await route.continue();});
-  const send = page.getByRole('button',{name:'Enviar respuestas',exact:true}); await send.click();
+  const send = page.getByRole('button',{name:'Finalizar y calificar',exact:true}); await send.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Finalizar y calificar', exact: true }).click();
   await expect(page.getByRole('button',{name:'Obteniendo evaluación…'})).toBeDisabled(); expect(submissions).toBe(1);
-  release(); await expect(page.getByRole('status').filter({hasText:'aciertos'})).toBeVisible();
+  release(); await expect(page.getByRole('status').filter({hasText:'correctas'})).toBeVisible();
 });
 
 test('H6-5: lookup errors identify the field, focus it and retain both values',async({page,baseURL})=>{

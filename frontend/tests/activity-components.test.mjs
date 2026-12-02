@@ -13,16 +13,24 @@ const ownerPath = new URL('owner.mjs', directory);
 await writeFile(ownerPath, `import {useSyncExternalStore} from 'react'; let entry; export function configure(value){entry=value} export function useAcademic(){return {...entry,state:useSyncExternalStore(entry.controller.subscribe,entry.controller.getSnapshot,entry.controller.getSnapshot)}}`);
 const { configure } = await import(ownerPath.href);
 function owner(activity) { const controller = new AcademicController('user', activity?.subjectId ?? 'subject'); if (activity) controller.open(activity); configure({controller, recovery:{getSnapshot:()=>({enabled:false})}}); }
+const cssModule = 'data:text/javascript,export default new Proxy({}, {get: (_, name) => name})';
 async function compile(name) {
   const source = (await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8'))
     .replaceAll("'../lib/api'", "'data:text/javascript,export async function api(){throw new Error(%22Unexpected HTTP request%22)}'")
     .replaceAll("'./academic-provider'", JSON.stringify(ownerPath.href))
     .replaceAll("'../lib/academic-state'", JSON.stringify(new URL('../src/lib/academic-state.ts', import.meta.url).href))
-    .replaceAll("'../lib/activities'", JSON.stringify(new URL('../src/lib/activities.ts', import.meta.url).href));
+    .replaceAll("'../lib/activities'", JSON.stringify(new URL('../src/lib/activities.ts', import.meta.url).href))
+    .replace(/['"]\.\/[^'"]+\.module\.css['"]/g, JSON.stringify(cssModule))
+    .replace(/['"]\.\/(study-workspace|study-results|ui\/dialog|primitives)['"]/g, (_match, dependency) =>
+      JSON.stringify(new URL(`${dependency.replace('ui/', '')}.mjs`, directory).href));
   const output = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const target = new URL(`${name}.mjs`, directory); await writeFile(target, output); return import(target.href);
+  const target = new URL(`${name.split('/').at(-1)}.mjs`, directory); await writeFile(target, output); return import(target.href);
 }
-const { ActivityPlayer, EvaluationView } = await compile('activity-player');
+await compile('ui/primitives');
+await compile('ui/dialog');
+await compile('study-workspace');
+const { EvaluationView } = await compile('study-results');
+const { ActivityPlayer } = await compile('activity-player');
 const { ActivityBankEditor } = await compile('activity-bank-editor');
 const read = name => readFile(new URL(`./fixtures/h3/${name}.json`, import.meta.url), 'utf8').then(JSON.parse);
 test('quiz presents real options and navigation without any answer key before evaluation', async () => {

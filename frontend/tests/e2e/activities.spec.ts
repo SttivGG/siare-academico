@@ -37,6 +37,8 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
   const source = { reference: 'astronomia-h4.pdf · página 1', fragmentIndex: fragment.index, quote: fragment.text.trim() };
   const bank = { validated: true, questions: [{ id: 'q1', prompt: '¿Cuánto es dos más dos?', options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }], correctOptionId: 'a', explanation: 'Dos más dos es cuatro.', topic: 'Repaso', source }], words: [{ id: 'w1', answer: 'SOL', clue: 'Estrella del sistema solar.', topic: 'Repaso', source }, { id: 'w2', answer: 'LUNA', clue: 'Satélite de la Tierra.', topic: 'Repaso', source }] };
   for (const type of ['QUIZ', 'CROSSWORD']) {
+    const back = page.getByRole('button', { name: /Volver al Cuaderno/ });
+    if (await back.isVisible()) await back.click();
     if (await page.getByRole('navigation', { name: 'Paneles del cuaderno' }).isVisible()) await page.getByRole('button', { name: 'Aprendizaje', exact: true }).click();
     await page.getByRole('button', { name: 'Preparar banco', exact: true }).click();
     await expect(page.getByText('Fuente READY: astronomia-h4.pdf')).toBeVisible();
@@ -52,7 +54,7 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
     await page.getByRole('button', { name: /Crear .* revisado/ }).click();
     const creation = await created; expect(creation.status()).toBe(201); const activity = await creation.json();
     expect(JSON.stringify(activity)).not.toMatch(/correctOptionId|"quote"|"expected"/);
-    const player = page.locator('.activity-player');
+    const player = page.locator('[data-study-player]');
     await expect(player.getByText('Respuesta esperada', { exact: false })).toHaveCount(0);
     if (type === 'QUIZ') {
       await player.getByRole('radio', { name: 'cuatro', exact: true }).check();
@@ -64,10 +66,10 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
         if (first) { first = false; await route.fulfill({ status: 503, json: { message: 'Interrupción controlada de prueba.' } }); }
         else await route.fulfill({ response: authorized });
       });
-      await player.getByRole('button', { name: 'Enviar respuestas' }).click();
+      await player.getByRole('button', { name: 'Finalizar y calificar' }).click();
       await expect(player.getByRole('radio').first()).toBeDisabled();
       await player.getByRole('button', { name: 'Reintentar envío' }).click();
-      await expect(player.getByRole('heading', { name: 'Resultado del intento' })).toBeVisible();
+      await expect(player.getByRole('heading', { name: 'Así te fue' })).toBeVisible();
       expect(payloads).toHaveLength(2); expect(payloads[0]).toBe(payloads[1]);
       await page.unroute(`**/api/bff/activities/${activity.activityId}/submissions`);
     } else {
@@ -78,10 +80,11 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
       }
       const firstCell = player.getByRole('textbox').first(); await firstCell.focus(); await firstCell.press('ArrowDown');
       await expect(player.getByRole('textbox', { name: /^Fila 2, columna 1(,|$)/ })).toBeFocused();
-      await player.getByRole('button', { name: 'Enviar respuestas' }).click();
+      await player.getByRole('button', { name: 'Finalizar y calificar' }).click();
     }
     await expect(player.getByRole('region', { name: 'Evaluación de Spring' })).toContainText('100%');
     const attempt = (await player.locator('.identity-id').innerText()).replace('Intento: ', '').trim();
+    await page.getByRole('button', { name: /Volver al Cuaderno/ }).click();
     await page.getByRole('button', { name: 'Intentos', exact: true }).click();
     await page.getByLabel('ID de actividad', { exact: true }).fill(activity.activityId); await page.getByLabel('ID de intento', { exact: true }).fill(attempt);
     await page.getByRole('button', { name: 'Consultar evaluación' }).click();
