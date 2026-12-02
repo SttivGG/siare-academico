@@ -47,8 +47,11 @@ test('crossword renders only public cells, numbered clues and keyboard instructi
   assert.doesNotMatch(html, /SOL|LUNA|Respuesta esperada/);
 });
 test('authorized evaluation renders server score, expected answers and rationale', async () => {
-  const html = renderToStaticMarkup(React.createElement(EvaluationView, { result: await read('result') }));
+  const result = await read('result');
+  const html = renderToStaticMarkup(React.createElement(EvaluationView, { result }));
   assert.match(html, /50/); assert.match(html, /Respuesta esperada/); assert.match(html, /2 \+ 2 = 4/);
+  const fractional = renderToStaticMarkup(React.createElement(EvaluationView, { result: { ...result, percentage: 33.33333333333333 } }));
+  assert.match(fractional, /33,33%/);
 });
 
 test('DT-02: only valid evaluation dates render, consistently in America/Bogota', async () => {

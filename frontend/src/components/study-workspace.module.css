@@ -156,7 +156,7 @@ label.option .letter { align-self: center; }
 .details > div { padding: 0 12px 12px; }
 .resultsTop { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); }
 .scoreBig { display: grid; place-content: center; gap: 4px; padding: 20px; text-align: center; min-block-size: 145px; border-radius: 14px 14px 0 0; background: var(--study-petrol); color: #fff; }
-.scoreBig strong { color: var(--study-lime); font-size: clamp(2.5rem, 8cqi, 4.5rem); line-height: 1; letter-spacing: -.06em; }
+.scoreBig strong { color: var(--study-lime); font-size: clamp(28px, 5cqi, 4.5rem); line-height: 1; letter-spacing: -.06em; }
 .scoreBig span { font-size: .875rem; }
 .resultIntro { display: grid; align-content: center; gap: 10px; padding: var(--study-pad); }
 .resultIntro p, .stats { margin: 0; }

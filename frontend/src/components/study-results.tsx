@@ -22,6 +22,7 @@ const statuses = {
   incorrect: { symbol: '×', label: 'Incorrecta' },
   pending: { symbol: '–', label: 'Sin responder' },
 };
+const percentageFormat = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
 
 export function EvaluationView({ result, activity, headingRef, children }: {
   result: Evaluation; activity?: Activity | null; headingRef?: Ref<HTMLHeadingElement>; children?: ReactNode;
@@ -55,7 +56,7 @@ export function EvaluationView({ result, activity, headingRef, children }: {
     </StudyHeading>
     <div className={styles.resultsTop}>
       <div className={styles.scoreBig} role="status">
-        <strong>{result.percentage}%</strong>
+        <strong>{percentageFormat.format(result.percentage)}%</strong>
         <span>{result.points} de {result.total} correctas</span>
       </div>
       <div className={styles.resultIntro}>
