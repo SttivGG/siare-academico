@@ -13,6 +13,7 @@ import java.time.*;
 import java.util.*;
 
 public final class AcademicDraftService implements AcademicDraftUseCase {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AcademicDraftService.class);
     private final GenerateAcademicDraftService generation;
     private final AcademicDraftRepository drafts;
     private final ActivityUseCase activities;
@@ -52,6 +53,7 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
             var response = generation.generate(captured.request());
             try { preview(subject, selection, response.draft(), captured.sources()); }
             catch (ActivityException ex) {
+                LOG.warn("draft_preview requestId={} code={}", input.requestId(), ex.code());
                 if ("INVALID_CROSSWORD".equals(ex.code())) throw ex;
                 throw DraftGenerationException.invalidContract();
             }

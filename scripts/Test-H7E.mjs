@@ -16,6 +16,8 @@ const save = () => writeFileSync(logFile, JSON.stringify(state, null, 2));
 const csrf = { Origin: baseURL, 'X-SIARE-CSRF': '1', 'Sec-Fetch-Site': 'same-origin' };
 const topic = 'Astronomía del sistema solar';
 const expectedModel = process.argv[3] ?? 'gemini-3.5-flash-lite';
+const mode = process.argv[4];
+const matrix = mode === 'matrix' || mode === 'baseline';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 let step = 'inicio';
 
@@ -32,15 +34,18 @@ const prepare = async (context, path, { method = 'GET', body, expected = 200, mu
 };
 
 function pdf(lines) {
-  const body = 'BT /F1 14 Tf 36 360 Td ' + lines.map((line, index) =>
-    (index ? '0 -24 Td ' : '') + '(' + line + ') Tj').join('\n') + '\nET\n';
+  const pages = Array.isArray(lines[0]) ? lines : [lines];
   const items = [
     '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 580 430] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Pages /Kids [' + pages.map((_, index) => (4 + 2 * index) + ' 0 R').join(' ') + '] /Count ' + pages.length + ' >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-    '<< /Length ' + Buffer.byteLength(body) + ' >>\nstream\n' + body + 'endstream',
   ];
+  for (const page of pages) {
+    const body = 'BT /F1 11 Tf 36 360 Td ' + page.map((line, index) =>
+      (index ? '0 -22 Td ' : '') + '(' + line.replace(/[\\()]/g, '\\$&') + ') Tj').join('\n') + '\nET\n';
+    items.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 620 430] /Resources << /Font << /F1 3 0 R >> >> /Contents '
+      + (items.length + 2) + ' 0 R >>', '<< /Length ' + Buffer.byteLength(body) + ' >>\nstream\n' + body + 'endstream');
+  }
   let result = '%PDF-1.4\n';
   const offsets = ['0000000000 65535 f \n'];
   for (const [index, item] of items.entries()) {
@@ -48,7 +53,9 @@ function pdf(lines) {
     result += (index + 1) + ' 0 obj\n' + item + '\nendobj\n';
   }
   const xref = Buffer.byteLength(result);
-  return Buffer.from(result + 'xref\n0 6\n' + offsets.join('') + 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
+  const size = offsets.length;
+  return Buffer.from(result + 'xref\n0 ' + size + '\n' + offsets.join('') + 'trailer\n<< /Size ' + size
+    + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
 }
 
 async function upload(context, subject, name, lines, process = true) {
@@ -62,7 +69,7 @@ async function upload(context, subject, name, lines, process = true) {
   for (let n = 0; n < 24; n++) {
     const document = await prepare(context, '/documents/' + source.documentId);
     if (document.status === 'READY') return document;
-    if (document.status === 'FAILED') break;
+    if (document.status === 'FAILED') throw new Error('Extracción del PDF sintético fallida (' + (document.errorCode ?? 'UNKNOWN') + ').');
     await delay(1250);
   }
   throw new Error('La fuente sintética no alcanzó READY.');
@@ -77,9 +84,10 @@ async function waitResponse(page, method, endpoint, action) {
   return { body, input: response.request().postDataJSON() };
 }
 
-async function testActivity(context, page, kind, docs, studentId) {
+async function testActivity(context, page, kind, docs, studentId, scenario = {}) {
   const quiz = kind === 'QUIZ';
-  const stage = state[kind] ??= {};
+  const stage = state[scenario.key ?? kind] ??= {};
+  const scope = scenario.topic ?? topic;
   const workspace = '/materias/' + state.subject;
   const generation = '/subjects/' + state.subject + '/activity-drafts';
   step = kind + ' abrir Sorvo';
@@ -100,35 +108,62 @@ async function testActivity(context, page, kind, docs, studentId) {
     }
     if (!draft?.draftId) {
       if (stage.input) {
-        await expect(panel.getByLabel('Tema o alcance')).toHaveValue(topic);
+        await expect(panel.getByLabel('Tema o alcance')).toHaveValue(scope);
       } else {
         await panel.getByRole('radio', { name: quiz ? 'Quiz' : 'Crucigrama', exact: true }).check();
-        const chosen = quiz ? docs : [docs[0]];
+        const chosen = scenario.key || quiz ? docs : [docs[0]];
         for (const doc of chosen) await panel.getByRole('checkbox', { name: doc.originalFilename, exact: true }).check();
-        await panel.getByLabel('Tema o alcance').fill(topic);
-        await panel.getByLabel(quiz ? 'Cantidad de preguntas' : 'Cantidad de términos').fill('2');
+        await panel.getByLabel('Tema o alcance').fill(scope);
+        await panel.getByLabel(quiz ? 'Cantidad de preguntas' : 'Cantidad de términos').fill(String(scenario.count ?? 2));
+        if (scenario.grid) await panel.getByLabel('Tamaño de cuadrícula').fill(String(scenario.grid));
         await panel.getByRole('checkbox', { name: /^Autorizo enviar fragmentos/ }).check();
       }
       const ready = page.waitForRequest(request => request.url().endsWith('/api/bff' + generation) && request.method() === 'POST');
       const response = waitResponse(page, 'POST', '/api/bff' + generation,
-        () => panel.getByRole('button', { name: 'Generar con Gemini', exact: true }).click());
+        () => panel.getByRole('button', { name: /^(Generar con Gemini|Reintentar generación)$/ }).click());
       const submitted = (await ready).postDataJSON();
       if (stage.input) assert.equal(submitted.requestId, stage.input.requestId);
       stage.input = submitted; save();
-      draft = (await response).body;
+      try {
+        draft = (await response).body;
+      } catch (error) {
+        await expect(panel.getByRole('alert')).toBeVisible();
+        await expect(panel.getByLabel('Tema o alcance')).toHaveValue(scope);
+        await expect(panel.getByLabel(quiz ? 'Cantidad de preguntas' : 'Cantidad de términos')).toHaveValue(String(scenario.count ?? 2));
+        for (const doc of scenario.key || quiz ? docs : [docs[0]]) {
+          await expect(panel.getByRole('checkbox', { name: doc.originalFilename, exact: true })).toBeChecked();
+        }
+        stage.retained = true;
+        save();
+        throw error;
+      }
     }
+    if (mode === 'baseline') return;
     assert.equal(draft.generatorVersion, 'gemini/' + expectedModel);
     assert.equal(draft.draft.validated, false);
     assert.equal(draft.draftId, stage.input.requestId);
     assert.equal(draft.type, kind);
+    const fragmentsByDocument = new Map();
+    for (const doc of docs) {
+      const extracted = await prepare(context, '/documents/' + doc.documentId + '/text');
+      fragmentsByDocument.set(doc.documentId, extracted.fragments);
+    }
     for (const item of [...draft.draft.questions, ...draft.draft.words]) {
       assert(item.source.quote && item.explanation);
-      assert(draft.sources.some(source => source.sourceIndex === item.source.fragmentIndex && stage.input.documentIds.includes(source.documentId)));
+      const source = draft.sources.find(value => value.sourceIndex === item.source.fragmentIndex);
+      assert(source && stage.input.documentIds.includes(source.documentId));
+      const fragment = fragmentsByDocument.get(source.documentId).find(value => value.index === source.fragmentIndex);
+      assert(fragment?.text.includes(item.source.quote));
+      const normalize = value => value.toUpperCase().normalize('NFC').replaceAll('Ñ', '\uE000').normalize('NFD')
+        .replace(/\p{M}|[\s-]/gu, '').replaceAll('\uE000', 'Ñ');
+      const answer = quiz ? item.options.find(value => value.id === item.correctOptionId)?.text : item.answer;
+      assert(answer && normalize(item.source.quote).includes(normalize(answer)));
+      assert(normalize(item.explanation).includes(normalize(answer)));
     }
     const replay = await prepare(context, generation, { method: 'POST', body: stage.input });
     assert.equal(replay.draftId, draft.draftId);
     await expect(panel.getByText('Borrador disponible.', { exact: true })).toBeVisible();
-    assert(!(await prepare(context, '/subjects/' + state.subject + '/activities')).items.some(item => item.type === kind));
+    if (!matrix) assert(!(await prepare(context, '/subjects/' + state.subject + '/activities')).items.some(item => item.type === kind));
     step = kind + ' revisar y guardar';
     if (draft.draftRevision === 1) {
       const text = panel.getByLabel(quiz ? 'Enunciado' : 'Pista', { exact: true }).first();
@@ -148,7 +183,7 @@ async function testActivity(context, page, kind, docs, studentId) {
     stage.model = draft.generatorVersion;
     stage.bank = draft.draft; // Synthetic generated material, used to check the real evaluator.
     save();
-    await page.screenshot({ path: logFile.replace(/\.json$/, '-' + kind.toLowerCase() + '.png'), fullPage: true });
+    await page.screenshot({ path: logFile.replace(/\.json$/, '-' + (scenario.key ?? kind).toLowerCase() + '.png'), fullPage: true });
     step = kind + ' publicar con confirmación';
     await panel.getByRole('checkbox', { name: /^Revisé la exactitud/ }).check();
     const published = await waitResponse(page, 'POST', '/api/bff/activity-drafts/' + draft.draftId + '/publish',
@@ -213,6 +248,74 @@ try {
     (await prepare(owner, '/subjects', { method: 'POST', expected: 201, body: { name, description: 'Prueba sintética de H7-E.' } })).id;
   save();
   step = 'cargar y extraer documentos sintéticos';
+  if (matrix) {
+    const technical = await upload(owner, state.subject, 'transacciones-tecnico.pdf', [
+      'Una TRANSACCION es una unidad de trabajo. El AISLAMIENTO evita interferencias entre transacciones.',
+      'La ATOMICIDAD garantiza que todos los cambios se apliquen juntos.',
+      'El indice B-TREE organiza claves para busquedas por rango.',
+      'La DURABILIDAD conserva los cambios confirmados despues de un reinicio.',
+      'La CONSISTENCIA conserva las invariantes definidas en la base de datos.',
+      'Un SAVEPOINT marca un punto intermedio dentro de una transaccion abierta.',
+      'Una lectura FANTASMA devuelve nuevas filas despues de repetir la misma consulta.',
+      'Un INTERBLOQUEO ocurre cuando dos transacciones esperan recursos mutuamente.',
+    ]);
+    const code = await upload(owner, state.subject, 'transacciones-tabla-sql.pdf', [
+      'COMANDO SQL       EFECTO',
+      'BEGIN inicia una transaccion.',
+      'COMMIT confirma la transaccion.',
+      'ROLLBACK revierte los cambios pendientes.',
+      'Ejemplo SQL: BEGIN; UPDATE notas SET estado = 1; COMMIT;',
+      'MVCC conserva multiples versiones de cada fila.',
+      'WAL registra cambios antes de escribir las paginas.',
+      'Un BLOQUEO exclusivo impide que otra transaccion modifique la misma fila.',
+      'El registro REDO permite reaplicar cambios al recuperarse de un fallo.',
+    ]);
+    const short = await upload(owner, state.subject, 'ciclo-agua-breve.pdf', [
+      'La EVAPORACION transforma el agua liquida en vapor.',
+      'La CONDENSACION forma gotas cuando se enfria el vapor de agua.',
+      'La PRECIPITACION devuelve agua de las nubes a la superficie.',
+      'La INFILTRACION permite que parte del agua penetre en el suelo.',
+    ]);
+    const long = await upload(owner, state.subject, 'estructuras-datos-12-paginas.pdf', [
+      ['Una PILA devuelve primero el ultimo elemento agregado.', 'PUSH inserta un elemento en el tope de una pila.', 'POP retira el elemento que ocupa el tope.'],
+      ['Una COLA devuelve primero el elemento que entro primero.', 'Una DEQUE admite inserciones por ambos extremos.', 'Una COLA CIRCULAR reutiliza posiciones liberadas.'],
+      ['Una LISTA ENLAZADA recorre sus elementos siguiendo referencias.', 'Un NODO almacena un valor y una referencia al siguiente.', 'La CABEZA apunta al primer nodo.'],
+      ['Un ARREGLO guarda elementos en posiciones contiguas.', 'Un INDICE identifica una posicion del arreglo.', 'El DESPLAZAMIENTO mide la distancia respecto del inicio.'],
+      ['Un GRAFO combina vertices y aristas.', 'Una ARISTA conecta vertices.', 'Un CAMINO es una secuencia de vertices conectados.'],
+      ['La RAIZ es el primer nodo de un arbol enraizado.', 'Una HOJA no tiene hijos.', 'La PROFUNDIDAD cuenta las aristas desde la raiz.'],
+      ['Un MONTICULO minimo mantiene el menor valor en la raiz.', 'La PRIORIDAD ordena que elemento se atiende primero.', 'Un MONTICULO binario se puede almacenar en un arreglo.'],
+      ['Una TABLA HASH asigna claves a posiciones mediante una funcion.', 'Una COLISION ocurre cuando dos claves apuntan a la misma posicion.', 'El ENCADENAMIENTO agrupa claves que colisionan.'],
+      ['La BUSQUEDA BINARIA divide un intervalo ordenado en dos partes.', 'La BUSQUEDA LINEAL comprueba los elementos uno por uno.', 'Un PIVOTE divide los elementos durante una particion.'],
+      ['La RECURRENCIA relaciona un resultado con casos menores.', 'El CASO BASE detiene la recursion.', 'Una LLAMADA RECURSIVA resuelve una parte mas pequena del problema.'],
+      ['Un TRIE comparte los prefijos de varias cadenas.', 'Un PREFIJO es una parte inicial de una cadena.', 'Un MARCADOR distingue el final de una clave almacenada.'],
+      ['Un CONJUNTO conserva elementos sin duplicados.', 'La UNION incluye los elementos de ambos conjuntos.', 'La INTERSECCION conserva solo los elementos comunes a ambos conjuntos.'],
+    ]);
+    const cases = [
+      { key: 'quiz-tecnico-multiple', kind: 'QUIZ', docs: [technical, code], count: 12, topic: 'Transacciones de bases de datos' },
+      { key: 'quiz-breve', kind: 'QUIZ', docs: [short], count: 1, topic: 'Ciclo del agua' },
+      { key: 'quiz-extenso', kind: 'QUIZ', docs: [long], count: 18, topic: 'Estructuras de datos' },
+      { key: 'crucigrama-codigo', kind: 'CROSSWORD', docs: [code], count: 4, grid: 16, topic: 'Comandos SQL y transacciones' },
+      { key: 'crucigrama-extenso', kind: 'CROSSWORD', docs: [long], count: 6, grid: 21, topic: 'Estructuras de datos' },
+    ];
+    const page = await owner.newPage();
+    const failures = [];
+    for (const scenario of mode === 'baseline' ? cases.slice(0, 1) : cases) {
+      if (state[scenario.key]?.attemptId) continue;
+      await page.setViewportSize(scenario.kind === 'QUIZ' ? { width: 1440, height: 950 } : { width: 375, height: 812 });
+      try {
+        await testActivity(owner, page, scenario.kind, scenario.docs, me.id, scenario);
+        delete state[scenario.key].failure;
+        console.log(scenario.key, state[scenario.key].input.requestId, mode === 'baseline' ? '200' : 'ciclo completo 100 %');
+      } catch (error) {
+        const run = state[scenario.key] ??= {};
+        run.failure = /^HTTP \d{3} [A-Z_]+$/.test(error.message) ? error.message : step;
+        failures.push(scenario.key);
+        console.error(scenario.key, run.input?.requestId ?? 'sin solicitud', run.failure);
+      }
+      save();
+    }
+    if (failures.length) throw new Error(failures.join(', '));
+  } else {
   const a = await upload(owner, state.subject, 'H7-E-astronomia-sintetica-a.pdf', [
     'La LUNA es el satelite natural de la TIERRA.',
     'MARTE se conoce como el planeta rojo.',
@@ -288,6 +391,7 @@ try {
   state.learning = { observations: recommendations.observationCount, progressAttempts: indicators.indicators.attemptCount, model: recommendations.modelVersion };
   save();
   console.log('Gemini real: Quiz y Crucigrama generados, editados, publicados y evaluados al 100 %. Progreso y aprendizaje adaptativo verificados.');
+  }
 } catch (error) {
   console.error('Control H7-E: ' + step + ' · ' + error.message);
   process.exitCode = 1;

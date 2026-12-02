@@ -1,6 +1,6 @@
 import { appOrigin } from "../../../../lib/public-origin";
 import { NextRequest, NextResponse } from "next/server";
-import { activityRoute, activityQuery, bodyLimit, draftRoute, generationRoute } from "../../../../lib/activity-policy";
+import { activityRoute, activityQuery, bodyLimit, draftRoute, generationRoute, UUID } from "../../../../lib/activity-policy";
 import { learningRoute } from "../../../../lib/learning-policy";
 import { progressResource, progressQuery } from "../../../../lib/progress-policy";
 import { cookieSettings, isAllowedMutation, isAllowedRoute } from "../../../../lib/session-policy";
@@ -34,6 +34,7 @@ async function handle(request: NextRequest, context: Context) {
   const token = request.cookies.get(sessionName())?.value;
   if (!publicRoute && !token) return failure(401, "UNAUTHORIZED", "Inicia sesión para continuar.");
   let body: string | undefined;
+  let generationId: string | undefined;
   if (mutation) {
     const reader = request.body?.getReader();
     const chunks: Uint8Array[] = [];
@@ -54,6 +55,7 @@ async function handle(request: NextRequest, context: Context) {
     try {
       const input = JSON.parse(body);
       if (!input || typeof input !== "object" || Array.isArray(input)) return failure(400, "VALIDATION", "La solicitud debe contener un objeto JSON.");
+      if (generation && typeof input.requestId === "string" && UUID.test(input.requestId)) generationId = input.requestId;
     } catch { return failure(400, "VALIDATION", "La solicitud debe contener JSON válido."); }
   }
   if (path === "auth/refresh") {
@@ -81,6 +83,7 @@ async function handle(request: NextRequest, context: Context) {
       body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(generation ? 35_000 : 10_000),
     });
     const data = upstream.status === 204 ? {} : await upstream.json();
+    if (generationId) console.info("draft_generation requestId=%s status=%d", generationId, upstream.status);
     if (path === "auth/login" && upstream.ok && data.mfaRequired === true) {
       const expires = new Date(data.challengeExpiresAt);
       if (typeof data.challengeToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.challengeToken) || !Number.isFinite(expires.getTime()) || expires.getTime() <= Date.now()) return failure(502, "UPSTREAM_ERROR", "No se pudo crear el desafío.");
@@ -113,6 +116,7 @@ async function handle(request: NextRequest, context: Context) {
     }
     return response;
   } catch {
+    if (generationId) console.warn("draft_generation requestId=%s status=504", generationId);
     if (generation) return failure(504, "GENERATION_UNCONFIRMED", "No se recibió el resultado. Consulta el borrador o reintenta con la misma solicitud.");
     return failure(503, "SERVICE_UNAVAILABLE", "SIARE no está disponible. Vuelve a intentarlo en unos segundos.");
   }

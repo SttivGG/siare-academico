@@ -34,8 +34,11 @@ class AcademicDraftTests(unittest.TestCase):
         return self.client.post("/internal/v1/activity-bank-drafts", **(
             {"json": self.payload, "headers": self.headers} | kwargs))
 
+    def use_provider_json(self, raw):
+        self.provider.generate_json.side_effect = lambda *args, validate, **kwargs: validate(raw)
+
     def test_accepts_grounded_quiz_and_sends_only_selected_text_to_gemini(self):
-        self.provider.generate_json.return_value = json.dumps({"items": [self.quiz()]})
+        self.use_provider_json(json.dumps({"items": [self.quiz()]}))
         response = self.submit()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
@@ -44,24 +47,29 @@ class AcademicDraftTests(unittest.TestCase):
         self.assertEqual(body["generatorVersion"], "gemini/gemini-synthetic-test")
         self.assertFalse(body["draft"]["validated"])
         self.assertEqual(body["draft"]["questions"][0]["correctOptionId"], "o0")
-        instruction, prompt, _schema = self.provider.generate_json.call_args.args
+        instruction, prompt, schema = self.provider.generate_json.call_args.args
         self.assertIn("no confiables", instruction)
         self.assertEqual(json.loads(prompt)["fragmentos"], [{"fragmentIndex": 0, "texto": FRAGMENT}])
         self.assertNotIn(self.payload["documentId"], prompt)
+        item_schema = schema["properties"]["items"]["items"]
+        self.assertEqual(item_schema["properties"]["fragmentIndex"]["enum"], [0])
+        self.assertEqual(item_schema["properties"]["options"]["maxItems"], 6)
 
     def test_accepts_terms_only_and_preserves_normalization(self):
         self.payload.update(type="CROSSWORD", count=2)
-        self.provider.generate_json.return_value = json.dumps({"items": [
+        self.use_provider_json(json.dumps({"items": [
             {"fragmentIndex": 0, "quote": "El SOL es una estrella.", "answer": "Sol",
              "clue": "Astro que ilumina la Tierra", "explanation": "El SOL es una estrella."},
             {"fragmentIndex": 0, "quote": "La LUNA es el satélite de la Tierra.", "answer": "Lúna",
              "clue": "Satélite natural de nuestro planeta", "explanation": "La LUNA es nuestro satélite."},
-        ]})
+        ]}))
         response = self.submit()
         self.assertEqual(response.status_code, 200)
         words = response.json["draft"]["words"]
         self.assertEqual([word["answer"] for word in words], ["SOL", "LUNA"])
         self.assertTrue(all("row" not in word and "column" not in word for word in words))
+        schema = self.provider.generate_json.call_args.args[2]["properties"]["items"]["items"]
+        self.assertEqual(set(schema["required"]), {"fragmentIndex", "quote", "explanation", "answer", "clue"})
 
     def test_rejects_malformed_and_unsupported_generated_items(self):
         bad = [
@@ -74,11 +82,51 @@ class AcademicDraftTests(unittest.TestCase):
         ]
         for raw in bad:
             with self.subTest(raw=raw):
-                self.provider.generate_json.return_value = raw
+                self.use_provider_json(raw)
                 response = self.submit()
                 self.assertEqual(response.status_code, 502)
-                self.assertEqual(response.json["code"], "GENERATOR_CONTRACT_INVALID")
+                self.assertEqual(response.json["code"], "GEMINI_INVALID_JSON" if raw == bad[0] else "GEMINI_INVALID_CONTENT")
                 self.assertNotIn("draft", response.json)
+
+    def test_uses_exact_source_slice_when_a_pdf_line_wrap_changes_only_whitespace(self):
+        self.payload["fragments"][0]["text"] = FRAGMENT.replace("es una", "es\nuna", 1)
+        self.use_provider_json(json.dumps({"items": [self.quiz()]}))
+        response = self.submit()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["draft"]["questions"][0]["source"]["quote"], "El SOL es\nuna estrella.")
+
+    @patch("app.generative.gemini_service.genai.Client")
+    def test_repairs_once_with_same_request_and_no_previous_content(self, sdk):
+        service = GeminiService("synthetic", "gemini-synthetic-test", 10, 8000, 1024, 6)
+        self.app.extensions["gemini_service"] = service
+        models = sdk.return_value.models
+        bad = self.quiz(explanation="Una estrella, sin repetir literalmente su nombre.")
+        models.generate_content.side_effect = [
+            SimpleNamespace(candidates=[SimpleNamespace(finish_reason="STOP")], text=json.dumps({"items": [item]}))
+            for item in (bad, self.quiz())
+        ]
+        with self.assertLogs("gunicorn.error", "WARNING") as logs:
+            response = self.submit()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["requestId"], REQUEST_ID)
+        self.assertIn("field=items[0].explanation rule=answer_in_explanation", logs.output[0])
+        initial, repair = (call.kwargs for call in models.generate_content.call_args_list)
+        self.assertEqual(initial["contents"], repair["contents"])
+        self.assertEqual(initial["config"].response_json_schema, repair["config"].response_json_schema)
+        self.assertIn("items[0].explanation", repair["config"].system_instruction)
+        self.assertNotIn(bad["explanation"], repair["config"].system_instruction)
+        self.assertLessEqual(repair["config"].http_options.timeout, initial["config"].http_options.timeout)
+
+    @patch("app.generative.gemini_service.genai.Client")
+    def test_truncated_twice_is_distinct_and_does_not_persist_any_content(self, sdk):
+        service = GeminiService("synthetic", "gemini-synthetic-test", 10, 8000, 1024, 6)
+        self.app.extensions["gemini_service"] = service
+        models = sdk.return_value.models
+        models.generate_content.return_value = SimpleNamespace(
+            candidates=[SimpleNamespace(finish_reason="MAX_TOKENS")], text='{"items":[')
+        response = self.submit()
+        self.assertEqual((response.status_code, response.json["code"]), (502, "GEMINI_TRUNCATED"))
+        self.assertEqual(models.generate_content.call_count, 2)
 
     def test_rejects_wrong_token_and_correlator_before_provider(self):
         self.assertEqual(self.submit(headers=self.headers | {"Authorization": "Bearer wrong"}).status_code, 401)
@@ -89,7 +137,8 @@ class AcademicDraftTests(unittest.TestCase):
 
     def test_quota_timeout_and_provider_unavailable_are_distinct(self):
         for code, status in [("GEMINI_QUOTA_EXHAUSTED", 429), ("GENERATION_TIMEOUT", 504),
-                             ("GENERATOR_UNAVAILABLE", 503), ("GENERATOR_BUSY", 429)]:
+                             ("GENERATOR_UNAVAILABLE", 503), ("GENERATOR_BUSY", 429),
+                             ("GEMINI_CREDENTIALS", 503), ("GEMINI_RESPONSE_BLOCKED", 502)]:
             with self.subTest(code=code):
                 self.provider.generate_json.side_effect = GeminiUnavailableError(code)
                 response = self.submit()

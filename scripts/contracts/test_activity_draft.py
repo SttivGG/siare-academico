@@ -1,5 +1,6 @@
 """Consumer/provider conformance examples; no live services or private documents."""
 
+import ast
 import copy
 import json
 import unittest
@@ -41,6 +42,20 @@ class ActivityDraftContractTests(unittest.TestCase):
                 request = fixture(family + '-request')
                 result = validate_exchange(encode(request), encode(fixture(family + '-response')), request['requestId'])
                 self.assertIs(result['draft']['validated'], False)
+
+    def test_flask_provider_errors_fit_the_same_schema_spring_loads(self):
+        spring = ROOT / 'services/core-api/siare-core/src/main/resources/contracts/h5/activity-draft.schema.json'
+        self.assertEqual(SCHEMA, json.loads(spring.read_text(encoding='utf-8')))
+        flask = ROOT / 'services/content-ai/app/controllers/academic_draft_controller.py'
+        module = ast.parse(flask.read_text(encoding='utf-8'))
+        failures = next(node.value for node in module.body if isinstance(node, ast.Assign)
+                        and any(isinstance(target, ast.Name) and target.id == 'FAILURES' for target in node.targets))
+        for code, (status, retry) in ast.literal_eval(failures).items():
+            with self.subTest(code=code):
+                body = {'schemaVersion': 1, 'requestId': self.request['requestId'], 'status': status,
+                        'code': code, 'message': 'Fallo seguro.', 'details': {}}
+                validate_exchange(encode(self.request), encode(body), self.request['requestId'],
+                                  status, str(retry) if retry else None)
 
     def test_explanations_and_review_are_required_for_both_families(self):
         for family, collection in [('quiz', 'questions'), ('crossword', 'words')]:
@@ -302,14 +317,14 @@ class ActivityDraftContractTests(unittest.TestCase):
                     visit(item)
         visit(api)
         production = json.loads((ROOT / 'docs' / 'openapi.json').read_text(encoding='utf-8'))
-        # H5-D exposes only implemented review/publication operations. ML creation stays absent.
+        # H7-E exposes generation and review through Spring, while Flask stays internal.
         draft_paths = {path: set(methods) for path, methods in production['paths'].items()
                        if 'activity-drafts' in path or 'activity-bank-drafts' in path}
         self.assertEqual({
             '/api/v1/activity-drafts/{draftId}': {'get', 'put'},
             '/api/v1/activity-drafts/{draftId}/publish': {'post'},
+            '/api/v1/subjects/{subjectId}/activity-drafts': {'post'},
         }, draft_paths)
-        self.assertNotIn('/api/v1/subjects/{subjectId}/activity-drafts', production['paths'])
 
 
 if __name__ == '__main__':

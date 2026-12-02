@@ -10,6 +10,7 @@ import java.util.concurrent.*;
 
 /** Authenticated transport with an end-to-end response deadline and no application retry. */
 public final class HttpAcademicDraftGenerator implements AcademicDraftGenerator, AutoCloseable {
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(HttpAcademicDraftGenerator.class);
     private final HttpClient client;
     private final URI endpoint;
     private final String token;
@@ -34,13 +35,20 @@ public final class HttpAcademicDraftGenerator implements AcademicDraftGenerator,
         try {
             // Total deadline includes a slow/stalled response body, not just headers.
             var response = pending.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
+            LOG.info("draft_transport requestId={} upstreamStatus={}", request.requestId(), response.statusCode());
             String media = response.headers().firstValue("Content-Type").orElse("");
             if (!media.matches("(?i)application/json(?:\\s*;\\s*charset=utf-8)?")
                     || !response.headers().firstValue("Content-Encoding").orElse("identity").equalsIgnoreCase("identity")
                     || !response.headers().firstValue("Cache-Control").orElse("").equalsIgnoreCase("no-store")
                     || !response.headers().firstValue("X-Request-Id").orElse("").equals(request.requestId().toString()))
                 throw DraftGenerationException.invalidContract();
-            if (response.statusCode() == 200) return contract.response(request, response.body());
+            if (response.statusCode() == 200) {
+                try { return contract.response(request, response.body()); }
+                catch (DraftGenerationException error) {
+                    LOG.warn("draft_transport requestId={} stage=h5_response code={}", request.requestId(), error.code());
+                    throw error;
+                }
+            }
             throw contract.error(request, response.statusCode(), response.body(), response.headers().firstValue("Retry-After").orElse(null));
         } catch (TimeoutException error) {
             pending.cancel(true); throw new DraftGenerationException(504, "GENERATION_TIMEOUT");

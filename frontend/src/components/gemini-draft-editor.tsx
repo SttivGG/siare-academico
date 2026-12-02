@@ -26,6 +26,12 @@ const messages: Record<string, string> = {
   GENERATOR_UNAVAILABLE: "Gemini no está disponible. Puedes volver a intentar la generación.",
   GENERATION_DISABLED: "La generación con Gemini aún no está habilitada en esta instalación.",
   GENERATOR_CONTRACT_INVALID: "La respuesta de Gemini no pasó la validación. Prueba otro alcance o reintenta.",
+  GEMINI_INVALID_JSON: "Gemini devolvió un formato que Sorvo no pudo leer. Puedes reintentar.",
+  GEMINI_INVALID_CONTENT: "Las preguntas o pistas de Gemini no cumplieron los requisitos de evidencia o contenido. Ajusta el alcance o reintenta.",
+  GEMINI_TRUNCATED: "Gemini dejó la actividad incompleta. Reduce la cantidad de ítems o reintenta.",
+  GEMINI_RESPONSE_BLOCKED: "Gemini bloqueó la respuesta para este alcance. Ajusta el tema o selecciona otras fuentes.",
+  GEMINI_CREDENTIALS: "La conexión con Gemini requiere revisar la configuración. Contacta al administrador.",
+  INVALID_CROSSWORD: "Los términos no forman una cuadrícula válida. Amplía la cuadrícula, reduce la cantidad de términos o reintenta.",
   GENERATION_TIMEOUT: "Gemini tardó demasiado. Puedes reintentar la misma solicitud.",
   GENERATION_UNCONFIRMED: "La conexión se interrumpió. Consulta el borrador o reintenta la misma solicitud.",
   INSUFFICIENT_CONTENT: "Los fragmentos disponibles no contienen evidencia suficiente. Elige otras fuentes o ajusta el alcance.",
@@ -244,7 +250,9 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
         </label>
       </fieldset>
       <div className="actions">
-        <button type="submit" className="button primary" disabled={!!busy || !documents.length}>Generar con Gemini</button>
+        <button type="submit" className="button primary" disabled={!!busy || !documents.length}>
+          {requestId ? "Reintentar generación" : "Generar con Gemini"}
+        </button>
         {requestId && <button type="button" className="button secondary" disabled={!!busy}
           onClick={() => void run("Consultando borrador…", () => getSaved(requestId))}>Consultar borrador</button>}
       </div>

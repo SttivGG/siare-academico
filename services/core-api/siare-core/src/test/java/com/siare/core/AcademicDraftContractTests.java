@@ -131,7 +131,12 @@ class AcademicDraftContractTests {
         response = fixture(name + "-response"); status = 422;
         assertFailure(() -> adapter.generate(request("quiz")), 422, name.equals("insufficient") ? "INSUFFICIENT_CONTENT" : "CONTENT_QUALITY_FAILED");
     }
-    @ParameterizedTest @CsvSource({"400,INVALID_DRAFT_REQUEST", "401,UNAUTHORIZED", "403,FORBIDDEN", "413,PAYLOAD_TOO_LARGE", "429,GENERATOR_BUSY", "500,GENERATOR_ERROR", "503,GENERATOR_UNAVAILABLE", "504,GENERATION_TIMEOUT"})
+    @ParameterizedTest @CsvSource({
+            "400,INVALID_DRAFT_REQUEST", "401,UNAUTHORIZED", "403,FORBIDDEN", "413,PAYLOAD_TOO_LARGE",
+            "429,GENERATOR_BUSY", "429,GEMINI_QUOTA_EXHAUSTED", "500,GENERATOR_ERROR",
+            "502,GEMINI_INVALID_JSON", "502,GEMINI_INVALID_CONTENT", "502,GEMINI_TRUNCATED", "502,GEMINI_RESPONSE_BLOCKED",
+            "503,GENERATOR_UNAVAILABLE", "503,GEMINI_CREDENTIALS", "504,GENERATION_TIMEOUT"
+    })
     void mapsInternalErrorsWithoutLeakingMessages(int httpStatus, String code) {
         status = httpStatus; retryAfter = "5";
         response = JSON.writeValueAsBytes(Map.of("schemaVersion", 1, "requestId", request("quiz").requestId(), "status", status, "code", code,
@@ -207,7 +212,7 @@ class AcademicDraftContractTests {
         }
         byte[] normalized = new String(schema, StandardCharsets.UTF_8).replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
         assertThat(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(normalized)))
-                .isEqualTo("6d0bf36aa6284dbc4bc4e442a53a2381fcea3e6f182e208177313ba012837ba1");
+                .isEqualTo("e41ea67d2b275c74b67512390961769a8fcd73db9e8b66cf169b706d1b8304f3");
     }
     static void assertFailure(Throwing action, int status, String code) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(DraftGenerationException.class, e -> {

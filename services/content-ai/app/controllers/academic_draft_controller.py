@@ -6,7 +6,7 @@ from flask import Blueprint, current_app, jsonify, request
 from werkzeug.exceptions import RequestEntityTooLarge
 
 from app.generative.drafts import decode, generate, validate_request
-from app.generative.gemini_service import GeminiUnavailableError
+from app.generative.gemini_service import LOG, GeminiUnavailableError
 from app.ml.contracts import validate_uuid
 
 academic_drafts = Blueprint("academic_drafts", __name__)
@@ -17,6 +17,11 @@ FAILURES = {
     "GENERATOR_UNAVAILABLE": (503, 5),
     "GENERATION_TIMEOUT": (504, None),
     "GENERATOR_CONTRACT_INVALID": (502, None),
+    "GEMINI_INVALID_JSON": (502, None),
+    "GEMINI_INVALID_CONTENT": (502, None),
+    "GEMINI_TRUNCATED": (502, None),
+    "GEMINI_RESPONSE_BLOCKED": (502, None),
+    "GEMINI_CREDENTIALS": (503, 60),
     "PAYLOAD_TOO_LARGE": (413, None),
 }
 
@@ -69,15 +74,15 @@ def create_draft():
 
     service = current_app.extensions.get("gemini_service")
     if service is None:
-        return error(request_id, 503, "GENERATOR_UNAVAILABLE", retry_after=5)
+        LOG.warning("draft_failed requestId=%s code=GEMINI_CREDENTIALS", request_id)
+        return error(request_id, 503, "GEMINI_CREDENTIALS", retry_after=60)
     try:
         draft = generate(payload, service)
     except GeminiUnavailableError as failure:
         status, retry_after = FAILURES.get(str(failure), (503, 5))
         code = str(failure) if str(failure) in FAILURES else "GENERATOR_UNAVAILABLE"
+        LOG.warning("draft_failed requestId=%s code=%s", request_id, code)
         return error(request_id, status, code, retry_after=retry_after)
-    except (ValueError, TypeError, RecursionError):
-        return error(request_id, 502, "GENERATOR_CONTRACT_INVALID")
     if draft is None:
         return error(request_id, 422, "INSUFFICIENT_CONTENT", {"reasonCodes": ["NOT_ENOUGH_EVIDENCE"]})
     return response(request_id, draft, 200)

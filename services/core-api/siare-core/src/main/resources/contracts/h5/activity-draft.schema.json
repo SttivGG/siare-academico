@@ -606,6 +606,11 @@
             "GENERATOR_UNAVAILABLE",
             "GENERATION_TIMEOUT",
             "GEMINI_QUOTA_EXHAUSTED",
+            "GEMINI_INVALID_JSON",
+            "GEMINI_INVALID_CONTENT",
+            "GEMINI_TRUNCATED",
+            "GEMINI_RESPONSE_BLOCKED",
+            "GEMINI_CREDENTIALS",
             "GENERATOR_CONTRACT_INVALID"
           ]
         },
@@ -787,7 +792,8 @@
             "properties": {
               "code": {
                 "enum": [
-                  "GENERATOR_UNAVAILABLE"
+                  "GENERATOR_UNAVAILABLE",
+                  "GEMINI_CREDENTIALS"
                 ]
               }
             }
@@ -823,7 +829,11 @@
             "properties": {
               "code": {
                 "enum": [
-                  "GENERATOR_CONTRACT_INVALID"
+                  "GENERATOR_CONTRACT_INVALID",
+                  "GEMINI_INVALID_JSON",
+                  "GEMINI_INVALID_CONTENT",
+                  "GEMINI_TRUNCATED",
+                  "GEMINI_RESPONSE_BLOCKED"
                 ]
               }
             }
