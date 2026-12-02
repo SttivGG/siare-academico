@@ -142,14 +142,15 @@ export function ActivityPlayer({ activity, archived }: { activity: Activity; arc
     </button>
   </>;
   return <div className={styles.study} data-study-player>
-    <StudyHeading label={activity.type === 'QUIZ' ? 'Estudiar · Quiz' : 'Estudiar · Crucigrama'}
-      title={<h3 ref={title} tabIndex={-1} data-study-title>{activity.title}</h3>} />
     {result ? <EvaluationView result={result} activity={activity} headingRef={resultTitle}>
       {!archived && <div className={styles.actions}><button className={styles.secondary} onClick={() => {
         controller.restart(activity.activityId);
         requestAnimationFrame(() => (heading.current ?? title.current)?.focus());
       }}>Nuevo intento</button></div>}
-    </EvaluationView> : <form aria-busy={pending} onSubmit={submit}>
+    </EvaluationView> : <>
+    <StudyHeading label={activity.type === 'QUIZ' ? 'Estudiar · Quiz' : 'Estudiar · Crucigrama'}
+      title={<h3 ref={title} tabIndex={-1} data-study-title>{activity.title}</h3>} />
+    <form aria-busy={pending} onSubmit={submit}>
       {activity.type === 'QUIZ'
         ? <QuizPlayer activity={activity} index={questionIndex} answers={answers} locked={locked || archived}
             heading={heading} onAnswer={(id, value) => controller.attempt(activity.activityId, { answers: { ...answers, [id]: value } })}
@@ -157,7 +158,7 @@ export function ActivityPlayer({ activity, archived }: { activity: Activity; arc
         : <CrosswordGrid activity={activity} direction={direction} cells={cells} locked={locked || archived}
             setDirection={direction => controller.attempt(activity.activityId, { direction })}
             onChange={cells => controller.attempt(activity.activityId, { cells })}>{finish}</CrosswordGrid>}
-    </form>}
+    </form></>}
     <Dialog open={confirm} title="¿Finalizar con respuestas pendientes?" onClose={() => setConfirm(false)}
       actions={<><button type="button" className={styles.secondary} autoFocus onClick={() => setConfirm(false)}>Volver a la actividad</button>
         <button type="button" className={styles.primary} onClick={() => void send()}>Finalizar y calificar</button></>}>

@@ -92,7 +92,7 @@ label.option { cursor: pointer; }
 .option:has(input:checked) { background: var(--study-selected); border-color: var(--study-teal); }
 label.option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 3px; }
 .optionAnswer, .filter, .confirm { display: flex; align-items: center; gap: 8px; min-block-size: 44px; }
-.optionAnswer { grid-column: 2 / -1; font-size: .8125rem; color: var(--study-teal); }
+.optionAnswer { font-size: .8125rem; color: var(--study-teal); cursor: pointer; }
 .option input[type=radio], .filter input, .confirm input {
   padding: 0; flex: 0 0 auto; min-block-size: 0; inline-size: 1.125rem; block-size: 1.125rem; accent-color: var(--study-teal);
 }
@@ -144,9 +144,12 @@ label.option .letter { align-self: center; }
 .builder h4 { margin: 0; font-weight: 700; }
 .controlFields { min-inline-size: 0; border: 0; margin: 0; padding: 0; }
 .study input:not([type]), .study textarea { min-inline-size: 0; background: var(--input); }
-.editOption { align-self: stretch; display: grid; gap: 4px; }
-.editOption .letter { margin-block-start: 2px; }
-.editOption textarea { grid-column: 2 / -1; }
+.editOption { gap: 8px; }
+.editOption .letter { align-self: center; }
+.study .editOption textarea { display: block; inline-size: 100%; min-block-size: 44px; padding: 9px 10px; resize: vertical; }
+@supports (field-sizing: content) {
+  .editOption textarea { field-sizing: content; max-block-size: 11rem; }
+}
 .details { border-radius: 8px; background: var(--study-board); border: 1px solid var(--study-line); }
 .details > summary, .reviewItem > summary { cursor: pointer; min-block-size: 44px; padding: 10px 12px; }
 .details > div { padding: 0 12px 12px; }
@@ -207,5 +210,6 @@ label.option .letter { align-self: center; }
 @media (forced-colors: active) {
   .questionGrid button[aria-current=step] { border: 2px solid Highlight; }
   .option:has(input:checked), .clueList button[aria-current=true] { border-color: Highlight; }
+  .clueList button[aria-current=true] { outline: 2px solid Highlight; outline-offset: -2px; }
   .block { border: 1px dashed GrayText; }
 }

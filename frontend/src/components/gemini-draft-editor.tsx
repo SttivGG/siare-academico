@@ -76,15 +76,15 @@ function DraftQuestionFields({ question, update }: { question: DraftQuestion; up
         const id = `${prefix}-${position}`;
         return <div className={`${styles.option} ${styles.editOption}`} key={option.id}>
           <label htmlFor={id} className={styles.letter}><span className="sr-only">Opción </span>{letter}</label>
-          <textarea id={id} name={`option-${question.id}-${option.id}`} rows={2} maxLength={1000} required
+          <textarea id={id} name={`option-${question.id}-${option.id}`} rows={1} maxLength={1000} required
             value={option.text} onChange={event => {
               const text = event.target.value;
               update({ options: question.options.map(item => item.id === option.id ? { ...item, text } : item) });
             }} />
           <label className={styles.optionAnswer}>
-            <input type="radio" name={`answer-${question.id}`} value={option.id} required
+            <input type="radio" name={`answer-${question.id}`} value={option.id} required aria-label={`Marcar opción ${letter} como correcta`}
               checked={question.correctOptionId === option.id} onChange={() => update({ correctOptionId: option.id })} />
-            Marcar opción {letter} como correcta
+            Correcta
           </label>
         </div>;
       })}
@@ -344,7 +344,9 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
           <QuestionBar index={position} total={entries.length} item={isQuiz ? "Pregunta" : "Término"}
             kind={reviewed[entry.id] ? (isQuiz ? "Revisada" : "Revisado") : "Pendiente de revisión"} />
           <div className={styles.body}>
-            <h4 ref={itemHeading} tabIndex={-1} className={styles.topic}>{entry.topic}</h4>
+            <h4 ref={itemHeading} tabIndex={-1} className={styles.topic}>
+              <span className="sr-only">{isQuiz ? "Pregunta" : "Término"} {position + 1}. </span>{entry.topic}
+            </h4>
             <fieldset className={`${styles.controlFields} form-stack`} disabled={!!busy} key={entry.id}>
               <legend className="sr-only">Contenido para revisar</legend>
               {question && <DraftQuestionFields question={question} update={patch => edit({

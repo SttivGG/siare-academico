@@ -50,7 +50,7 @@ export function EvaluationView({ result, activity, headingRef, children }: {
     : 'Fecha no disponible';
 
   return <section aria-label="Evaluación de Spring" className={styles.study}>
-    <StudyHeading label="Actividad completada" title={<h4 ref={headingRef} tabIndex={-1}>Así te fue</h4>}>
+    <StudyHeading label="Actividad completada" title={<h3 ref={headingRef} tabIndex={-1} data-study-title>Así te fue</h3>}>
       {activity && <p className={styles.muted}>{activity.title}</p>}
     </StudyHeading>
     <div className={styles.resultsTop}>
