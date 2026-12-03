@@ -21,7 +21,11 @@ if ($script:SiareProject -notmatch '^[a-z0-9][a-z0-9_-]+$' -or $script:SiareInst
 }
 
 function Invoke-SiareCompose {
-    & docker compose @script:SiareComposeArgs @args
+    if ($MyInvocation.ExpectingInput) {
+        $input | & docker compose @script:SiareComposeArgs @args
+    } else {
+        & docker compose @script:SiareComposeArgs @args
+    }
     if ($LASTEXITCODE -ne 0) { throw "Docker Compose fallo (codigo $LASTEXITCODE)." }
 }
 

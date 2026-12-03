@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [ValidatePattern('^[a-z0-9][a-z0-9_-]+$')][string]$ProjectName = 'siare-academico',
-    [string]$EnvPath = (Join-Path (Split-Path -Parent $PSScriptRoot) '.env'),
+    [string]$EnvPath,
     [ValidatePattern('^[a-f0-9]{32}$')][string]$InstanceId = ([Guid]::NewGuid().ToString('N')),
     [string]$MfaKeyFile
 )
@@ -9,6 +9,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if (!$EnvPath) { $EnvPath = Join-Path $repoRoot '.env' }
 if (Test-Path -LiteralPath $envPath) {
     Write-Host '.env ya existe. No se modificaron las credenciales ni la identidad.'
     return

@@ -1,6 +1,7 @@
 [CmdletBinding()]
-param([string]$InstallationRoot = (Split-Path -Parent $PSScriptRoot))
+param([string]$InstallationRoot)
 
+if (!$InstallationRoot) { $InstallationRoot = Split-Path -Parent $PSScriptRoot }
 $controls = Join-Path $InstallationRoot 'scripts'
 . (Join-Path $controls 'Common.ps1')
 Assert-SiareDocker
@@ -25,7 +26,8 @@ foreach ($service in $script:SiareDataServices) {
     # PS 5.1 preserves a JSON array as one pipeline item; avoid wrapping it again.
     $probe = ConvertFrom-Json -InputObject $probeJson
     if ($probe[0] -eq 'CMD-SHELL') {
-        Invoke-SiareCompose exec -T $service sh -ec $probe[1]
+        # Pass shell text on stdin to preserve quotes in Windows PowerShell 5.1.
+        $probe[1] | Invoke-SiareCompose exec -T $service sh -ec 'tr -d \\015 | sh -e'
     } elseif ($probe[0] -eq 'CMD') {
         $probeCommand = @('exec', '-T', $service) + @($probe[1..($probe.Count - 1)])
         Invoke-SiareCompose @probeCommand
