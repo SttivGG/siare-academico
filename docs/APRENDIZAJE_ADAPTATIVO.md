@@ -1,10 +1,13 @@
 # SIARE Académico | Arquitectura y desarrollo del aprendizaje adaptativo
 
+Esta guía registra el diseño original de la PR #19. El [cierre H7-D](H7_D_APRENDIZAJE_ADAPTATIVO.md)
+documenta la integración posterior con Spring y Sorvo.
+
 **Estado del documento:** aprobado para desarrollo v1
 **Fecha:** 24 de noviembre de 2026
 **Ámbito:** `services/content-ai/` con integración futura de Spring, Express y clientes
 
-Este documento es la fuente de verdad para comprender las decisiones, límites y evolución del aprendizaje adaptativo de SIARE. Describe lo implementado, lo acordado y lo que permanece pendiente. No presenta datos sintéticos como resultados reales ni sustituye la aprobación formal de una taxonomía, un dataset o una clasificación académica.
+El corte de noviembre registra el diseño, los acuerdos y las validaciones con datos sintéticos de la primera versión.
 
 ## 1. Propósito
 

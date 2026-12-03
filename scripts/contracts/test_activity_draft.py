@@ -287,10 +287,8 @@ class ActivityDraftContractTests(unittest.TestCase):
         validate_shape({'draftRevision': 1, 'draft': self.response['draft']}, 'ReviseDraftRequest')
 
     def test_reviewed_examples_fit_h3_but_raw_draft_cannot_be_an_activity_bank(self):
-        production = json.loads((ROOT / 'docs' / 'openapi.json').read_text(encoding='utf-8'))
-        selected = {'$schema': SCHEMA['$schema'], 'components': production['components'],
-                    '$ref': '#/components/schemas/ActivityCreate'}
-        validator = Draft202012Validator(selected, format_checker=FormatChecker())
+        archived = json.loads((CONTRACTS / 'activity-create.historical.schema.json').read_text(encoding='utf-8'))
+        validator = Draft202012Validator(archived, format_checker=FormatChecker())
         for family in ['quiz', 'crossword']:
             with self.subTest(family=family):
                 reviewed = fixture('reviewed-' + family + '-h3-request')
@@ -317,14 +315,36 @@ class ActivityDraftContractTests(unittest.TestCase):
                     visit(item)
         visit(api)
         production = json.loads((ROOT / 'docs' / 'openapi.json').read_text(encoding='utf-8'))
-        # H7-E exposes generation and review through Spring, while Flask stays internal.
-        draft_paths = {path: set(methods) for path, methods in production['paths'].items()
-                       if 'activity-drafts' in path or 'activity-bank-drafts' in path}
+        paths = production['paths']
+        self.assertFalse(any('activity-drafts' in path or 'activity-bank-drafts' in path for path in paths))
+        generation_paths = {path: set(methods) for path, methods in paths.items() if 'activity-generation' in path}
         self.assertEqual({
-            '/api/v1/activity-drafts/{draftId}': {'get', 'put'},
-            '/api/v1/activity-drafts/{draftId}/publish': {'post'},
-            '/api/v1/subjects/{subjectId}/activity-drafts': {'post'},
-        }, draft_paths)
+            '/api/v1/subjects/{subjectId}/activity-generation': {'post'},
+            '/api/v1/subjects/{subjectId}/activity-generation/{requestId}': {'get'},
+            '/api/v1/subjects/{subjectId}/activity-generation/name/{family}': {'get'},
+        }, generation_paths)
+        self.assertEqual({'put'}, set(paths['/api/v1/documents/{documentId}/ai-permission']))
+
+    def test_student_generation_matches_spring_and_accepts_an_optional_title(self):
+        production = json.loads((ROOT / 'docs' / 'openapi.json').read_text(encoding='utf-8'))
+        schemas = production['components']['schemas']
+        generation = copy.deepcopy(schemas['StudentActivityGenerationRequest'])
+        spring = ROOT / 'services/core-api/siare-core/src/main/resources/contracts/h5/activity-draft.schema.json'
+        runtime = json.loads(spring.read_text(encoding='utf-8'))['$defs']['GenerateDraftRequest']
+        for schema in (generation, runtime):
+            del schema['properties']['externalProcessingConsent']['description']
+        self.assertEqual(runtime, generation)
+        validator = Draft202012Validator(generation, format_checker=FormatChecker())
+        request = {
+            'requestId': self.request['requestId'],
+            'documentIds': [self.request['documentId']],
+            'type': 'QUIZ',
+            'count': 5,
+        }
+        validator.validate(request)
+        validator.validate({**request, 'title': 'Quiz de prueba'})
+        self.assertFalse(validator.is_valid({**request, 'title': ''}))
+        self.assertFalse(validator.is_valid({**request, 'fragments': []}))
 
 
 if __name__ == '__main__':

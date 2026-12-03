@@ -1701,6 +1701,10 @@
                   "file": {
                     "type": "string",
                     "format": "binary"
+                  },
+                  "aiNoticeVersion": {
+                    "type": "string",
+                    "description": "Versión vigente del aviso si el propietario autoriza el procesamiento externo al cargar."
                   }
                 },
                 "required": [
@@ -1819,6 +1823,78 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/documents/{documentId}/ai-permission": {
+      "put": {
+        "operationId": "setDocumentAiPermission",
+        "summary": "Autorizar o revocar el uso de fragmentos de un documento propio",
+        "tags": [
+          "Documentos"
+        ],
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "authorized"
+                ],
+                "properties": {
+                  "authorized": {
+                    "type": "boolean"
+                  },
+                  "noticeVersion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Versión del aviso vigente al autorizar."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado persistente del permiso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAiPermission"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
       }
     },
     "/api/v1/documents/{documentId}/process": {
@@ -4627,6 +4703,9 @@
                 "type": "null"
               }
             ]
+          },
+          "aiPermission": {
+            "$ref": "#/components/schemas/DocumentAiPermission"
           }
         },
         "required": [
@@ -4641,7 +4720,8 @@
           "processedAt",
           "errorCode",
           "operationId",
-          "leaseUntil"
+          "leaseUntil",
+          "aiPermission"
         ]
       },
       "Text": {
@@ -5986,10 +6066,7 @@
           "requestId",
           "documentIds",
           "type",
-          "topic",
-          "count",
-          "gridSize",
-          "externalProcessingConsent"
+          "count"
         ],
         "properties": {
           "requestId": {
@@ -6028,7 +6105,55 @@
             "maximum": 25
           },
           "externalProcessingConsent": {
+            "type": "boolean",
+            "description": "Campo legado. Spring consulta la autorización persistente vigente de cada documento."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "DocumentAiPermission": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "authorized",
+          "grantedAt",
+          "revokedAt",
+          "noticeVersion",
+          "scope"
+        ],
+        "properties": {
+          "authorized": {
             "type": "boolean"
+          },
+          "grantedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "noticeVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       }

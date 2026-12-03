@@ -11,7 +11,8 @@ async function setup(page:Page,origin:string){
   const headers={Origin:origin,'X-SIARE-CSRF':'1'};
   const credentials={name:'Estudiante de prueba H6',email:`appearance-${randomUUID()}@example.test`,password:`Apariencia de prueba ${randomUUID()}`};
   expect((await page.request.post('/api/bff/auth/register',{headers,data:credentials})).status()).toBe(201);
-  expect((await page.request.post('/api/bff/auth/login',{headers,data:credentials})).status()).toBe(200);
+  const { email, password } = credentials;
+  expect((await page.request.post('/api/bff/auth/login',{headers,data:{email,password}})).status()).toBe(200);
   const response=await page.request.post('/api/bff/subjects',{headers,data:{name:'Cuaderno de apariencia',description:'Contenido sintético de verificación.'}});
   expect(response.status()).toBe(201);return (await response.json()).id as string;
 }

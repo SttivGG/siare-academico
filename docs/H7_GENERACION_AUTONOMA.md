@@ -1,6 +1,6 @@
 # Generación autónoma en el Cuaderno
 
-El estudiante elige de uno a cinco documentos procesados y autorizados, configura un Quiz o Crucigrama y pulsa Generar. Sorvo abre el reproductor de estudio cuando Spring confirma la publicación. El selector conserva 5, 10 y 15 preguntas para Quiz y 4, 6 y 8 términos para Crucigrama. El sistema asigna el consecutivo por materia y tipo al publicar. El nombre puede personalizarse.
+El estudiante elige de uno a cinco documentos procesados y autorizados, configura un Quiz o Crucigrama y pulsa Generar. Cuando Spring confirma la publicación, Sorvo muestra el diálogo de actividad lista y permite abrir el reproductor o continuar en el Cuaderno. El selector ofrece 5, 10 y 15 preguntas para Quiz y 4, 6 y 8 términos para Crucigrama. El sistema asigna el consecutivo por materia y tipo al publicar. El nombre puede personalizarse.
 
 ## Roles y permisos efectivos
 

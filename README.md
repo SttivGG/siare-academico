@@ -1,14 +1,12 @@
-# SIARE académico
+# SIARE Académico
 
-El equipo trabaja en cuatro frentes desde `main` estable: líder técnico/core/web, Android, aprendizaje adaptativo y progreso/analítica. Consulta [roles y ramas](docs/EQUIPO_ROLES.md), [colaboración](docs/GUIA_COLABORACION.md), [contratos existentes y propuestos](docs/CONTRATOS_EQUIPO.md) y [matriz de requisitos, pruebas y evidencias](docs/MATRIZ_REQUISITOS_EQUIPO.md). Guías individuales: [Android](docs/ONBOARDING_MOBILE.md), [AI](docs/ONBOARDING_AI.md) y [analytics](docs/ONBOARDING_ANALYTICS.md). Esta preparación es documental; los cuatro módulos futuros se desarrollarán en sus ramas propias.
+SIARE es un sistema de aprendizaje y refuerzo educativo. En el Cuaderno de Sorvo, un estudiante puede organizar materias, cargar y consultar documentos, generar un Quiz o Crucigrama con fuentes autorizadas, resolverlo y revisar su progreso y recomendaciones.
 
-Sistema Inteligente de Aprendizaje y Refuerzo Educativo. La Fase 1 implementa registro, autenticación JWT RS256 y gestión de materias propias. La Fase 2 añade documentos por materia, originales en MongoDB GridFS y extracción interna con Flask. La interfaz usa Next.js y los usuarios/materias persisten en MySQL mediante Flyway. H1 separa datos/aplicaciones y prepara ClickHouse sin ingesta analítica todavía. Consulta [H1_RESULTADOS.md](docs/H1_RESULTADOS.md), la [migración y recuperación](docs/MIGRACION_H1.md) y el [plan de entrega](docs/PLAN_ENTREGA_2026_2.md).
+Next.js se comunica con Spring, que gestiona identidad, documentos, actividades e intentos. Flask ejecuta extracción, OCR, generación Gemini y aprendizaje adaptativo. Express consolida el progreso y la analítica a partir de los intentos evaluados. [Arquitectura y operación](docs/OPERACION_SIARE.md) · [API](docs/openapi.json) · [Índice documental](docs/INDEX.md)
 
-El proyecto Spring original permanece en `services/core-api/siare-core`; su `pom.xml` conserva Java 21 y Spring Boot 4.1.2. H3 implementa las familias Quiz y Crucigrama con Abstract Factory, generación desde bancos revisados, evaluación real, intentos idempotentes en MySQL y eventos durables para la futura integración Express. Consulta [H3: actividades y API](docs/H3_ACTIVIDADES.md), [validación H3](docs/H3_VALIDACION.md), la [guía de Fase 1](docs/PHASE1.md) y sus [resultados](docs/VALIDATION.md).
+El equipo mantiene cuatro frentes. Daniel Stiven Giraldo García coordina e integra Core y Web, Nicolás Melo contribuye al aprendizaje adaptativo y Gemini, Maicol Estiben Castillo desarrolla progreso y analítica, y el frente Android conserva su contrato y guía de incorporación. [Responsabilidades y atribución](docs/EQUIPO_ROLES.md) · [Matriz académica](docs/MATRIZ_REQUISITOS_EQUIPO.md)
 
-H4 añade las pantallas de actividades con tres paneles, editor/importación de bancos revisados, Quiz y Crucigrama interactivos y consulta de evaluaciones reales a través del BFF. Consulta [frontend H4](docs/H4_FRONTEND.md), [validación](docs/H4_VALIDACION.md) y la [dependencia pendiente de generación ML](docs/H4_CONTRATO_GENERACION_ML.md). Las actividades H3 también se consumen por Bearer en `/api/v1`. Para probar H3 con JDK 21, Maven y Docker ejecuta `./scripts/Test-H3.ps1`: corre `verify` y crea un MySQL temporal con datos de prueba en memoria, sin usar `.env` ni los volúmenes de la instancia. Los bancos de los ejemplos pertenecen a las pruebas; el servidor no incluye un banco predeterminado ni convierte texto libre en preguntas inventadas.
-
-Para colaborar en React Native: [incorporación y Android](docs/ONBOARDING_MOBILE.md), [contrato HTTP móvil y adaptaciones pendientes](docs/CONTRATO_API_MOBILE.md), [ramas y pull requests](docs/GUIA_COLABORACION.md) y [validación de la consolidación](docs/CONSOLIDACION_MAIN.md). El cliente móvil trabajará en `mobile/`; todavía no está implementado. Login local, sesiones, MFA, materias y documentos tienen API Bearer directa. OIDC nativo requiere un contrato propio; las cookies del BFF web no son tokens nativos.
+El repositorio incluye un [contrato HTTP para Android](docs/CONTRATO_API_MOBILE.md) y su [guía de incorporación](docs/ONBOARDING_MOBILE.md). El cliente React Native y el APK instalable siguen pendientes.
 
 ## Probar el flujo de estudiante
 
@@ -30,6 +28,8 @@ la recuperación controlada de administradores y `Test-H2B1.ps1 -RestartContaine
 
 En el espacio de una materia puedes subir PDF, DOCX, PPTX, JPG, JPEG o PNG de hasta 15 MiB y solicitar después su procesamiento. El texto se consulta por página, diapositiva, sección o imagen. El original se conserva ante fallos; las materias archivadas permiten consulta y descarga. La [guía de Fase 2](docs/PHASE2.md) detalla formatos, límites, reintentos y API.
 
+En **Estudiar**, selecciona documentos procesados, autoriza el uso de sus fragmentos y crea un Quiz o Crucigrama. Cuando el diálogo confirma la publicación, puedes abrir la actividad o encontrarla en el Catálogo. **Progreso** muestra los intentos y las recomendaciones de la materia. **Apariencia** guarda tus preferencias de tema en el navegador. [Generación autónoma y permisos](docs/H7_GENERACION_AUTONOMA.md)
+
 ## Requisitos en Windows
 
 - Docker Desktop iniciado, con contenedores Linux y backend WSL2; Docker Compose con soporte de `up --wait`.
@@ -44,11 +44,11 @@ No necesitas Java, Python o Node instalados en Windows para ejecutar la composic
 Ejecuta desde la raíz del repositorio:
 
 ```powershell
-Set-Location -LiteralPath 'D:\ITP\Septimo Semestre\Programación Avanzada\siare-academico'
 docker version
 docker compose version
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Initialize-Siare.ps1
 # Solo para un proyecto NUEVO sin volúmenes previos:
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Initialize-H2B1.ps1 -FirstProvision
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Initialize-SiareInfrastructure.ps1 -NewInstallation
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Siare.ps1
 ```
@@ -57,9 +57,9 @@ Para una instalación existente de Fase 2 ejecuta `scripts/Migrate-Siare.ps1 -Sk
 
 `Initialize-Siare.ps1` crea `.env` con contraseñas aleatorias independientes y una identidad local. Si el archivo ya existe, lo conserva. `.env.example` deja los secretos vacíos; Compose rechaza su ausencia. No publiques `.env` ni la salida expandida de `docker compose config`, que contiene credenciales.
 
-`Start-Siare.ps1` valida la configuración y la identidad de los recursos, construye los servicios de uno en uno, espera hasta 900 segundos por los healthchecks y ejecuta las verificaciones. No detiene procesos ajenos para liberar puertos. Para un arranque posterior con las mismas imágenes:
+`Start-Siare.ps1` valida la configuración y la identidad de los recursos, espera hasta 900 segundos por los healthchecks y ejecuta las verificaciones. Sin manifiesto local construye los servicios de uno en uno. Con un manifiesto aprobado utiliza las imágenes fijadas. [Activación de progreso, aprendizaje y Gemini](docs/OPERACION_SIARE.md#configuración)
 
-Antes de arrancar, el script prepara `CONTENT_SERVICE_TOKEN` para la comunicación Spring/Flask. En una instalación existente, `scripts/Initialize-Phase2.ps1` añade solo esa credencial y conserva las anteriores. `DOCUMENT_MAX_BYTES` y `DOCUMENT_REQUEST_MAX_BYTES` controlan el límite del archivo y del multipart completo.
+Antes de arrancar, el script prepara `CONTENT_SERVICE_TOKEN` si falta. `DOCUMENT_MAX_BYTES` y `DOCUMENT_REQUEST_MAX_BYTES` controlan el límite del archivo y del multipart completo. Para reutilizar las imágenes locales, ejecuta:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Siare.ps1 -SkipBuild

@@ -1,7 +1,9 @@
 # Fixtures y pruebas del contrato H5
 
-Contrato v1 propuesto, pendiente de acuerdo ML. Ningún archivo de esta carpeta
-implementa el generador, instala rutas ni certifica calidad académica.
+El esquema v1 cubre el intercambio interno entre Spring y Flask. Las operaciones
+editoriales de la propuesta H5 y el esquema histórico H3 se conservan como
+referencia de integración. La API estudiante vigente publica directamente.
+[OpenAPI público](../../openapi.json)
 
 ## Uso local
 
@@ -34,6 +36,7 @@ de regla fallida, sin valores de documentos o respuestas.
 | --- | --- |
 | [activity-draft.schema.json](activity-draft.schema.json) | Definiciones request/response/error y entradas públicas previstas; objetos cerrados |
 | [openapi.proposed.json](openapi.proposed.json) | Endpoint interno separado de OpenAPI de producción |
+| [activity-create.historical.schema.json](activity-create.historical.schema.json) | Esquema archivado de creación manual H3 para validar los ejemplos de conversión |
 | [quiz-request.json](fixtures/quiz-request.json), [quiz-response.json](fixtures/quiz-response.json) | Una pregunta con fuente literal y explicación |
 | [crossword-request.json](fixtures/crossword-request.json), [crossword-response.json](fixtures/crossword-response.json) | Dos palabras sustentadas; no promete que Python construya cuadrícula |
 | [insufficient-response.json](fixtures/insufficient-response.json) | Rechazo de contenido insuficiente sin banco parcial |
@@ -49,6 +52,8 @@ correlación, ecos, familia/count, fuentes seleccionadas, citas literales, prese
 normalizada de respuesta, duplicados, Ñ, advertencias y confirmación obligatoria.
 También valida los ejemplos revisados frente a OpenAPI H3 y rechaza usar el draft
 sin convertir como su banco; no invoca constructores Java ni Abstract Factory.
+La suite comprueba la concordancia entre el contrato de publicación directa y
+el esquema que lee Spring, incluidas las rutas de generación y consentimiento.
 Los errores sintéticos de OCR/ambigüedad prueban el contrato de rechazo; no
 demuestran que un modelo real detecte esos casos.
 

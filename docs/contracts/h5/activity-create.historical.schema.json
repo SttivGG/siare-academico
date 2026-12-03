@@ -1,0 +1,253 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Archived public H3 request from docs/openapi.json at commit 0f1c20e. The manual creation route has been retired.",
+  "$ref": "#/components/schemas/ActivityCreate",
+  "components": {
+    "schemas": {
+      "ActivityCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "QUIZ",
+              "CROSSWORD"
+            ]
+          },
+          "documentId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "bank": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivityBank"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "gridSize": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 25
+          }
+        },
+        "required": [
+          "type",
+          "topic",
+          "count",
+          "gridSize"
+        ],
+        "description": "Materia propia activa. Quiz: count preguntas del tema; crucigrama: count 2–12 palabras del tema. Sin bank se requiere un documento READY cuyo texto completo sea JSON ActivityBank. Toda entrada documental exige fuente, fragmentIndex y quote verificables. gridSize obligatorio también para Quiz (se ignora allí)."
+      },
+      "ActivityBank": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "validated": {
+            "const": true,
+            "type": "boolean",
+            "description": "Declaración del autor de revisión previa; el servidor valida estructura y evidencia, no certifica veracidad factual."
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuizBankQuestion"
+            },
+            "minItems": 0,
+            "maxItems": 50
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrosswordBankWord"
+            },
+            "minItems": 0,
+            "maxItems": 12
+          }
+        },
+        "required": [
+          "validated"
+        ]
+      },
+      "QuizBankQuestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuizOption"
+            },
+            "minItems": 2,
+            "maxItems": 6
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "correctOptionId": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "options",
+          "topic",
+          "correctOptionId",
+          "explanation"
+        ]
+      },
+      "QuizOption": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ]
+      },
+      "ActivitySource": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reference": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1
+          },
+          "fragmentIndex": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1999
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 4000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "reference"
+        ]
+      },
+      "CrosswordBankWord": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "answer": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 2,
+            "description": "Se normaliza a 2–25 letras A-Z/Ñ; conserva Ñ, elimina acentos, espacios y guiones."
+          },
+          "clue": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActivitySource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "answer",
+          "clue",
+          "topic"
+        ]
+      }
+    }
+  }
+}
