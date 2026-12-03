@@ -57,13 +57,14 @@ export function SubjectWorkspace({ id }: { id: string }) {
     catch (err) { setError(err instanceof Error ? err.message : "No se pudo archivar."); }
     finally { setPending(false); }
   }
-  if (!subject) return error ? <div className="notice error" role="alert"><p>{error}</p><button className="button secondary" onClick={() => setAttempt(attempt + 1)}>Volver a intentar</button><Link href="/materias">Volver a mis materias</Link></div> : <p role="status">Cargando la materia…</p>;
-  return <WorkspaceShell><div hidden={focused}><Link href="/materias" className="back-link">← Mis materias</Link><header className="page-heading"><span className="eyebrow">Espacio de trabajo</span>
-    <h1>{subject.name}</h1><span className="badge">{subject.archived ? "Archivada" : "Activa"}</span><p className="muted preserve-lines">{subject.description || "Añade una descripción para darle contexto a tu materia."}</p></header>
+  if (!subject) return error ? <div className="notice error" role="alert"><p>{error}</p><button className="button secondary" onClick={() => setAttempt(attempt + 1)}>Volver a intentar</button><Link href="/materias">Volver a mis materias</Link></div> : <p className={styles.panelStatus} role="status">Cargando la materia…</p>;
+  return <WorkspaceShell><div hidden={focused}><Link href="/materias" className="back-link">← Mis materias</Link><header className={`page-heading ${styles.subjectHeading}`}>
+    <span className={styles.panelIcon}><Icon name="book" /></span>
+    <div><h1>{subject.name}</h1><span className="badge">{subject.archived ? "Archivada" : "Activa"}</span><p className="muted preserve-lines">{subject.description || "Añade una descripción para darle contexto a tu materia."}</p></div></header>
     {error && <p className="notice error" role="alert">{error}</p>}
     <AcademicRecovery subjectId={id} /></div>
     <WorkspaceColumns panel={state.panel} focused={focused} onPanelChange={panel => controller.update({ panel })}
-      sources={<SubjectDocuments subjectId={id} archived={subject.archived} selectedId={document?.documentId}
+      sources={<SubjectDocuments subjectId={id} archived={subject.archived} openedId={document?.documentId}
         onUpdated={updateAvailableDocuments}
         onRead={value => { controller.selectSource(value); show("reading"); }} />}
       learning={<section className={`panel learning-panel ${styles.learning}`} aria-labelledby="learning-title">
@@ -74,7 +75,7 @@ export function SubjectWorkspace({ id }: { id: string }) {
             controller.update({ panel: "sources" });
             requestAnimationFrame(() => window.document.getElementById("documents-title")?.focus());
           }} />
-        <div hidden={focused}><details className="subject-settings"><summary>Datos de la materia</summary><p className="muted section-intro">Mantén tu espacio organizado.</p>
+        <div hidden={focused}><details className={`subject-settings ${styles.subjectSettings}`}><summary>Datos de la materia</summary>
       {subject.archived ? <p className="notice" role="status">Esta materia está archivada. Sus datos se conservan para que puedas consultarlos.</p> : <SubjectForm subject={subject} onSaved={setSubject} />}
         {!subject.archived && <div className="archive-area"><h3>Archivar materia</h3><p className="muted">Dejará de aparecer entre las activas. Sus datos no se eliminarán.</p>
           <button className="button secondary" onClick={() => { setError(""); setConfirm(true); }}>Archivar materia</button>

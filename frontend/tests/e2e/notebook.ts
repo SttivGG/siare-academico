@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 
+export async function expandNotebookSource(page: Page, filename: string) {
+  const summary = page.locator('.document-list > li > details > summary').filter({ has: page.getByText(filename, { exact: true }) });
+  await expect(summary).toBeVisible();
+  const details = summary.locator('..');
+  if (await details.getAttribute('open') === null) await summary.click();
+  return details;
+}
+
 export async function openNotebookTool(page: Page, tool: "practice" | "catalog" | "attempt") {
   await expect(page.locator("[data-workspace-layout]")).toBeVisible();
   const tools = page.getByRole("navigation", { name: "Herramientas de práctica" });

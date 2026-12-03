@@ -1,4 +1,4 @@
-import { fixtureActivity, openNotebookTool } from './notebook';
+import { expandNotebookSource, fixtureActivity, openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -105,10 +105,10 @@ test('H6-5: controlled source metadata distinguishes selection and a filter with
       const search=page.getByRole('searchbox',{name:'Buscar documentos'});await search.fill('sin-coincidencia');
       await expect(page.getByRole('status').filter({hasText:'No hay documentos que coincidan'})).toBeVisible();
       await search.fill('');
-      const source=page.getByRole('button',{name:/Ver documento/});
-      if(await source.count())await source.click();
+      const row=await expandNotebookSource(page,'fuente-sintetica.pdf');
+      await row.getByRole('button',{name:/Ver documento/}).click();
       if(await nav.isVisible())await nav.getByRole('button',{name:'Fuentes',exact:true}).click();
-      await expect(page.locator('.document-list > li[data-selected=true]')).toBeVisible();
+      await expect(row.getByText('Abierto en el visor')).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }

@@ -1,6 +1,7 @@
 import { randomUUID, createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
+import { expandNotebookSource } from "./notebook";
 
 test("carga, procesamiento, texto y descarga desde la materia", async ({ page, context }, testInfo) => {
   const email = `documents-browser-${randomUUID()}@example.test`;
@@ -37,6 +38,7 @@ test("carga, procesamiento, texto y descarga desde la materia", async ({ page, c
   const bytes = readFileSync(new URL("../fixtures/documents/academic.pdf", import.meta.url));
   await panel.getByLabel("Seleccionar documento").setInputFiles({ name: "academic.pdf", mimeType: "application/pdf", buffer: bytes });
   await panel.getByRole("button", { name: "Subir documento" }).click();
+  await expandNotebookSource(page, "academic.pdf");
   await expect(panel.getByRole("heading", { name: "academic.pdf" })).toBeVisible();
   await expect(panel.getByText("Archivo guardado.", { exact: false })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Descargar academic.pdf" })).toHaveCount(0);
@@ -61,7 +63,7 @@ test("carga, procesamiento, texto y descarga desde la materia", async ({ page, c
     const name = "Guia_Estudio_MongoDB_Aggregate_Solucionario.pdf";
     await panel.getByLabel("Seleccionar documento").setInputFiles({ name, mimeType: "application/pdf", buffer: original });
     await panel.getByRole("button", { name: "Subir documento", exact: true }).click();
-    const row = panel.getByRole("listitem").filter({ has: page.getByRole("heading", { name, exact: true }) });
+    const row = await expandNotebookSource(page, name);
     await expect(row.getByText("Original conservado en cuarentena.", { exact: false })).toBeVisible();
     await expect(row.getByRole("button", { name: "Descargar", exact: false })).toHaveCount(0);
     await expect(row.getByRole("button", { name: /Ver documento/ })).toHaveCount(0);
@@ -69,8 +71,8 @@ test("carga, procesamiento, texto y descarga desde la materia", async ({ page, c
     await expect(row.getByText("Texto disponible", { exact: true })).toBeVisible({ timeout: 60_000 });
     await row.getByRole("button", { name: /Ver documento/ }).click();
     await sources();
-    await expect(row).toHaveAttribute("data-selected", "true");
-    await expect(panel.locator(".document-list > li > h3")).toHaveText([name, "academic.pdf"]);
+    await expect(row.getByText("Abierto en el visor")).toBeVisible();
+    await expect(panel.locator(".document-list > li > details > summary")).toHaveText([name, "academic.pdf"]);
     await sources();
     await row.getByRole("button", { name: /Ver documento/ }).click();
     const provenanceReader = page.getByRole("article", { name });
@@ -96,5 +98,6 @@ test("carga, procesamiento, texto y descarga desde la materia", async ({ page, c
   await sources();
   await expect(panel.getByText("La materia está archivada.", { exact: false })).toBeVisible();
   await expect(panel.getByRole("button", { name: "Subir documento" })).toHaveCount(0);
+  await expandNotebookSource(page, "academic.pdf");
   await expect(panel.getByRole("button", { name: "Descargar academic.pdf" })).toBeVisible();
 });

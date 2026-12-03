@@ -89,6 +89,10 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
   await showSources(page);
   const source = page.locator('.document-list > li').filter({ hasText: material });
+  const fileRow = source.locator('details').first();
+  await expect(fileRow).not.toHaveAttribute('open');
+  await fileRow.locator(':scope > summary').press('Enter');
+  await expect(source.getByRole('heading', { name: material })).toBeVisible();
   await source.getByRole('button', { name: /Ver documento/ }).click();
   await expect(page.locator('canvas[data-rendered=true]')).toBeVisible();
 
@@ -129,7 +133,9 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
 
   await openNotebookTool(page, 'practice');
   await expect(title).toHaveValue('Repaso para el parcial');
-  await form.getByRole('checkbox', { name: new RegExp(material.slice(0, 24)) }).check();
+  const selection = form.getByRole('checkbox', { name: new RegExp(material.slice(0, 24)) });
+  await expect(selection).not.toBeChecked();
+  await selection.check();
   await expect(form.getByText('1 de 5 seleccionados')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Generar quiz' })).toBeEnabled();
   await form.getByRole('button', { name: 'Actualizar documentos' }).click();
@@ -168,7 +174,10 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
   await expect(uploadPermission).not.toBeChecked();
   await uploadPermission.check();
   await page.getByRole('button', { name: 'Subir documento', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Modelos relacionales.pdf' })).toBeVisible();
+  const uploadedRow = page.locator('.document-list > li > details').filter({ hasText: 'Modelos relacionales.pdf' });
+  await uploadedRow.locator(':scope > summary').click();
+  await expect(uploadedRow.getByRole('heading', { name: 'Modelos relacionales.pdf' })).toBeVisible();
+  await expect(fileRow).not.toHaveAttribute('open');
   const uploaded = await (await page.request.get(`${root}/documents`)).json();
   expect(uploaded.find((item: { originalFilename: string }) => item.originalFilename === 'Modelos relacionales.pdf').aiPermission.authorized).toBe(true);
 });
@@ -263,7 +272,34 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     expect(JSON.stringify(activity)).not.toMatch(/correctOption(Id|Index)|"quote"|"answer"|"expected"|"explanation"|"letter"|"draft"/);
     published.push(activity.activityId);
     const player = page.locator('[data-study-player]');
+    const dialog = page.getByRole('dialog', { name: quiz ? '¡Tu quiz está listo!' : '¡Tu crucigrama está listo!' });
+    const start = dialog.getByRole('button', { name: 'Comenzar actividad' });
+    const back = dialog.getByRole('button', { name: 'Volver al cuaderno' });
+    await expect(dialog.getByText(title, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(`${kind} · ${count} ${quiz ? 'preguntas' : 'términos'}`)).toBeVisible();
+    await expect(start).toBeFocused();
+    await expect(player).toHaveCount(0);
+    await expect(page.getByRole('progressbar', { name: 'Creando tu actividad' })).toHaveCount(0);
+    await page.screenshot({ path: `${output}/actividad-lista-${kind.toLowerCase()}-${count}-${info.project.name}.png`, animations: 'disabled' });
+    if (count === 5 || count === 15) {
+      await page.keyboard.press('Tab');
+      await expect(back).toBeFocused();
+      if (count === 5) await page.keyboard.press('Escape');
+      else await back.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Lectura académica' })).toBeFocused();
+      await expect(player).toHaveCount(0);
+      await openNotebookTool(page, 'catalog');
+      const catalogCard = page.locator(`.activity-card[data-activity-id="${activity.activityId}"]`);
+      if (!(await catalogCard.isVisible())) await page.locator('.catalog-picker > summary').click();
+      await expect(catalogCard).toHaveCount(1);
+      await catalogCard.click();
+    } else {
+      if (mobile) await expect(dialog).toHaveCSS('animation-name', 'none');
+      await start.click();
+    }
     await expect(player.getByRole('heading', { name: title, exact: true })).toBeVisible();
+    await expect(player.getByRole('heading', { name: title, exact: true })).toBeFocused();
     await expect(page.getByText(/marcar opción.+como correcta|confirmo la publicación|borrador generado/i)).toHaveCount(0);
     await expect(player.getByRole('button', { name: /guardar cambios|publicar actividad/i })).toHaveCount(0);
     await expect(player.getByText('Respuesta esperada', { exact: false })).toHaveCount(0);

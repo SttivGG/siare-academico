@@ -121,12 +121,12 @@ export function ActivityGenerationForm({ settings, suggestedTitle, nameError, do
         </div>
       </fieldset>
 
-      {busy && <div className={styles.generating}>
+      <div className={styles.generating} hidden={!busy} aria-hidden={!busy}>
         <span className={styles.generatingIcon} aria-hidden="true"><Icon name={choice.icon} /></span>
         <div><strong>{recovering ? "Recuperando tu actividad" : "Creando tu actividad"}</strong>
-          {generating && <p>Preparamos tu material y comprobamos el contenido antes de abrirlo para que empieces a resolver.</p>}
+          {generating && <p>Preparamos tu material y comprobamos el contenido antes de publicar la actividad.</p>}
           <progress aria-label={recovering ? "Recuperando tu actividad" : "Creando tu actividad"} /></div>
-      </div>}
+      </div>
       <footer className={styles.footer}>
         <div className={styles.summary}>
           <strong>{name.trim() || choice.name}</strong>

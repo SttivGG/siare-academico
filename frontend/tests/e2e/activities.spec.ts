@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { fixtureActivity, openNotebookTool } from './notebook';
+import { expandNotebookSource, fixtureActivity, openNotebookTool } from './notebook';
 
 // Full H4 flow against Spring; all content is explicitly synthetic and reviewed for this test.
 function pdf() {
@@ -28,6 +28,7 @@ test('document READY → existing quiz and crossword → authorized results', as
   await page.getByText('Añadir documento', { exact: true }).click();
   await page.getByLabel('Seleccionar documento').setInputFiles({ name: 'astronomia-h4.pdf', mimeType: 'application/pdf', buffer: pdf() });
   await page.getByRole('button', { name: 'Subir documento', exact: true }).click();
+  await expandNotebookSource(page, 'astronomia-h4.pdf');
   await expect(page.getByRole('heading', { name: 'astronomia-h4.pdf' })).toBeVisible();
   await expect(page.getByRole('button', { name: /Ver documento/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Procesar', exact: true }).click();

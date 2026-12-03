@@ -32,16 +32,15 @@ const messages: Record<string, string> = {
   INVALID_DRAFT_REQUEST: "Revisa el nombre, la cantidad y los documentos seleccionados.",
 };
 
-export function StudentActivityGeneration({ subjectId, userId, documentId, documentRevision, active, onSources, onOpen }: {
-  subjectId: string; userId: string; documentId?: string; documentRevision: number; active: boolean;
-  onSources: () => void; onOpen: (activity: Activity) => void;
+export function StudentActivityGeneration({ subjectId, userId, documentRevision, active, onSources, onReady }: {
+  subjectId: string; userId: string; documentRevision: number; active: boolean;
+  onSources: () => void; onReady: (activity: Activity) => void;
 }) {
   const route = `subjects/${subjectId}/activity-generation`;
   const storageKey = `siare.study-generation.${userId}.${subjectId}`;
   const [settings, setSettings] = useState<GenerationSettings>(defaults);
   const [suggestion, setSuggestion] = useState<{ type: ActivityType; title: string } | null>(null);
   const [nameError, setNameError] = useState(false);
-  const preselect = useRef(documentId);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loadDocuments, setLoadDocuments] = useState(0);
   const [documentsLoaded, setDocumentsLoaded] = useState(false);
@@ -51,8 +50,8 @@ export function StudentActivityGeneration({ subjectId, userId, documentId, docum
   const pending = useRef<Generation | null>(null);
   const inFlight = useRef(false);
   const alert = useRef<HTMLParagraphElement>(null);
-  const open = useRef(onOpen);
-  useEffect(() => { open.current = onOpen; }, [onOpen]);
+  const ready = useRef(onReady);
+  useEffect(() => { ready.current = onReady; }, [onReady]);
 
   const suggestedTitle = suggestion?.type === settings.type ? suggestion.title : "";
 
@@ -66,11 +65,11 @@ export function StudentActivityGeneration({ subjectId, userId, documentId, docum
     try { sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
   }
 
-  function openActivity(activity: Activity) {
-    if (activity.subjectId !== subjectId) throw new Error("No se pudo abrir la actividad de esta materia.");
+  function acceptPublication(activity: Activity) {
+    if (activity.subjectId !== subjectId) throw new Error("No se pudo confirmar la actividad de esta materia.");
     clearPending();
     setSettings(current => ({ ...current, title: undefined }));
-    open.current(activity);
+    ready.current(activity);
   }
 
   useEffect(() => {
@@ -79,12 +78,7 @@ export function StudentActivityGeneration({ subjectId, userId, documentId, docum
     setDocumentError("");
     api<Document[]>(`subjects/${subjectId}/documents`).then(result => {
       if (!current) return;
-      const eligible = result.filter(document => document.status === "READY" && document.aiPermission?.authorized);
-      setDocuments(eligible);
-      const selected = preselect.current;
-      preselect.current = undefined;
-      if (selected && eligible.some(document => document.documentId === selected))
-        setSettings(value => value.documentIds.length ? value : { ...value, documentIds: [selected] });
+      setDocuments(result.filter(document => document.status === "READY" && document.aiPermission?.authorized));
     }).catch(() => { if (current) setDocumentError("No se pudo cargar la lista de documentos."); })
       .finally(() => { if (current) setDocumentsLoaded(true); });
     return () => { current = false; };
@@ -109,13 +103,12 @@ export function StudentActivityGeneration({ subjectId, userId, documentId, docum
       const last: Generation = JSON.parse(stored);
       if (!UUID.test(last.requestId) || !Array.isArray(last.documentIds) || !["QUIZ", "CROSSWORD"].includes(last.type)) return;
       const { requestId, ...savedSettings } = last;
-      preselect.current = undefined;
       pending.current = last;
       setSettings(savedSettings);
       inFlight.current = true;
       setBusy("recovery");
       void api<Activity>(`${route}/${requestId}`).then(activity => {
-        if (current) openActivity(activity);
+        if (current) acceptPublication(activity);
       }).catch(failure => {
         if (current && !(failure instanceof ApiError && failure.status === 404))
           showError("No pudimos recuperar la actividad. Pulsa Generar para volver a intentarlo.");
@@ -153,7 +146,7 @@ export function StudentActivityGeneration({ subjectId, userId, documentId, docum
     setBusy("generation");
     setError("");
     try {
-      openActivity(await api<Activity>(route, "POST", body));
+      acceptPublication(await api<Activity>(route, "POST", body));
     } catch (failure) {
       if (failure instanceof ApiError && ["GENERATION_RESTART_REQUIRED", "DRAFT_EXPIRED", "IDEMPOTENCY_CONFLICT"].includes(failure.code ?? "")) {
         clearPending();

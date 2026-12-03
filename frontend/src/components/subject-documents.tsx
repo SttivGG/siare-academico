@@ -52,10 +52,11 @@ const errors: Record<string, string> = { NO_EXTRACTABLE_TEXT: "No se encontró t
   EXTRACTION_TIMEOUT: "Se agotó el tiempo de extracción. Prueba con un documento más pequeño.",
   OCR_UNAVAILABLE: "El reconocimiento de imágenes no está disponible. Puedes reintentar más tarde.",
   ...DOCUMENT_ERROR_MESSAGES };
-export function SubjectDocuments({ subjectId, archived, selectedId, onRead, onUpdated }: {
-  subjectId: string; archived: boolean; selectedId?: string; onRead: (document: Document) => void; onUpdated: () => void;
+export function SubjectDocuments({ subjectId, archived, openedId, onRead, onUpdated }: {
+  subjectId: string; archived: boolean; openedId?: string; onRead: (document: Document) => void; onUpdated: () => void;
 }) {
   const [search, setSearch] = useState('');
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -151,11 +152,18 @@ export function SubjectDocuments({ subjectId, archived, selectedId, onRead, onUp
   }
   const filtered = documents.filter(document => document.originalFilename.toLocaleLowerCase("es").includes(search.toLocaleLowerCase("es")));
   return <section className={`panel document-panel ${styles.sources}`} aria-labelledby="documents-title">
-    <h2 id="documents-title" tabIndex={-1}><Icon name="file" /> Fuentes</h2>
+    <header className={styles.sourcesHeading}>
+      <span className={styles.panelIcon}><Icon name="folder" /></span>
+      <div><h2 id="documents-title" tabIndex={-1}>Fuentes</h2>
+        {!loading && <p>{documents.length} {documents.length === 1 ? "documento" : "documentos"}</p>}
+      </div>
+    </header>
     {error && <p className="notice error" role="alert" tabIndex={-1} ref={alert}>{error}</p>}
     {notice && <p className="notice success" role="status">{notice}</p>}
     {archived ? <p className="notice">La materia está archivada. Sus documentos y textos siguen disponibles para consulta y descarga.</p>
-      : <details className="source-upload"><summary>Añadir documento</summary><form onSubmit={upload} className="document-upload" aria-busy={busy === "upload"}>
+      : <button className="button primary" type="button" aria-expanded={uploadOpen} aria-controls="source-upload"
+        onClick={() => setUploadOpen(value => !value)}><Icon name="plus" /> Añadir documento</button>}
+    {!archived && <div id="source-upload" hidden={!uploadOpen}><form onSubmit={upload} className="document-upload" aria-busy={busy === "upload"}>
         <div className={`document-drop${dragging ? " dragging" : ""}`} onDragOver={e => { e.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)}
           onDrop={e => { e.preventDefault(); setDragging(false); if (busy) return; if (e.dataTransfer.files.length !== 1) { fail("Selecciona un solo archivo cada vez."); return; } select(e.dataTransfer.files[0]); }}>
           <label htmlFor="document-file">Seleccionar documento</label>
@@ -167,34 +175,61 @@ export function SubjectDocuments({ subjectId, archived, selectedId, onRead, onUp
         <div className="actions"><button className="button primary" type="submit" disabled={!!busy || !file}>{busy === "upload" ? "Guardando archivo…" : "Subir documento"}</button>
           {progress !== null && <span role="status">{progress < 100 ? `Cargando ${progress}%` : "Validando y guardando…"}</span>}</div>
         {progress !== null && <progress aria-label="Progreso de carga" max={100} value={progress} />}
-      </form></details>}
-    <div className="document-toolbar"><h3>Archivos ({documents.length})</h3><button className="button subtle" type="button" disabled={!!busy} onClick={() => { setError(""); void refresh(); }}>Actualizar lista</button></div>
-    <div className="field"><label htmlFor="source-search">Buscar documentos</label><input id="source-search" type="search" value={search} onChange={e => setSearch(e.target.value)} /></div>
-    {loading ? <p role="status">Cargando documentos…</p> : documents.length === 0 ? <p className="notice">Todavía no hay documentos en esta materia.</p> : <ul className="document-list">{filtered.map(document => {
+      </form></div>}
+    <div className={styles.sourceTools}>
+      <div className={styles.sourceSearch}>
+        <label htmlFor="source-search" className="sr-only">Buscar documentos</label><Icon name="search" />
+        <input id="source-search" type="search" placeholder="Buscar documentos" value={search} onChange={e => setSearch(e.target.value)} />
+      </div>
+      <button className="button subtle" type="button" title="Actualizar lista" disabled={!!busy}
+        onClick={() => { setError(""); void refresh(); }}><Icon name="repeat" /><span className="sr-only">Actualizar lista</span></button>
+    </div>
+    {loading ? <p className={styles.panelStatus} role="status">Cargando documentos…</p> : documents.length === 0
+      ? !error && <p className={styles.panelStatus}><Icon name="file" /> Todavía no hay documentos en esta materia.</p>
+      : filtered.length > 0 && <ul className={`document-list ${styles.sourceList}`}>{filtered.map(document => {
       const expired = document.status === "PROCESSING" && document.leaseUntil && Date.parse(document.leaseUntil) <= Date.now();
-      const selected = selectedId === document.documentId;
-      return <li key={document.documentId} className={styles.sourceCard} data-selected={selected || undefined}>
-        <h3>{document.originalFilename}</h3>
-        <p className="hint">{document.originalFilename.split(".").at(-1)?.toUpperCase()} · {(document.sizeBytes / 1024).toLocaleString("es-CO", { maximumFractionDigits: 1 })} KiB · {new Date(document.createdAt).toLocaleDateString("es-CO")}</p>
-        <p className={styles.sourceStatus} data-ready={document.status === "READY"} role="status">
-          {selected ? "Documento seleccionado" : labels[document.status]}{expired ? " · El trabajo se interrumpió; puedes reintentar." : ""}
-        </p>
-        {document.status === "FAILED" && <p className="notice error">{errors[document.errorCode ?? ""] ?? "No se pudo extraer el texto. El original se conserva y puedes reintentar."}</p>}
-        {document.status !== "READY" && <p className="hint">Original conservado en cuarentena. La descarga se habilita después del procesamiento seguro.</p>}
-        <div className="actions">{document.status === "READY" && <>
-          <button type="button" className={`button ${selected ? "secondary" : "primary"}`} disabled={!!busy} onClick={() => onRead(document)}>
-            Ver documento<span className="sr-only"> {document.originalFilename}</span>
-          </button>
-          <button type="button" className="button subtle" disabled={!!busy} onClick={() => void download(document)}>
-            Descargar<span className="sr-only"> {document.originalFilename}</span>
-          </button>
-        </>}
-          {!archived && (document.status === "UPLOADED" || document.status === "FAILED" || expired) && <button className="button secondary" disabled={!!busy} onClick={() => void process(document)}>{busy === document.documentId ? "Solicitando…" : document.status === "UPLOADED" ? "Procesar" : "Reintentar procesamiento"}</button>}
-        </div>
-        <DocumentPermission document={document} archived={archived} busy={!!busy}
-          onChange={authorized => updatePermission(document, authorized)} />
+      const opened = openedId === document.documentId;
+      const extension = document.originalFilename.match(/\.([^.]+)$/)?.[1].toUpperCase() ?? document.contentType;
+      return <li key={document.documentId}>
+        <details name={`sources-${subjectId}`} className={styles.sourceCard}>
+          <summary title={document.originalFilename}
+            aria-label={document.status === "READY" ? undefined : `${document.originalFilename} · ${labels[document.status]}`}>
+            <span className={styles.fileIcon}><Icon name="file" /></span>
+            <span className={styles.sourceName}>{document.originalFilename}</span>
+            {document.status !== "READY" && <span className={styles.sourceDot} data-status={document.status} aria-hidden="true" />}
+            <Icon className={styles.chevron} name="arrow" />
+          </summary>
+          <div className={styles.sourceDetails}>
+            <h3>{document.originalFilename}</h3>
+            <dl className={styles.sourceFacts}>
+              <div><dt>Tipo</dt><dd>{extension}</dd></div>
+              <div><dt>Tamaño</dt><dd>{(document.sizeBytes / 1024).toLocaleString("es-CO", { maximumFractionDigits: 1 })} KiB</dd></div>
+              <div><dt>Cargado el</dt><dd><time dateTime={document.createdAt}>{new Date(document.createdAt).toLocaleDateString("es-CO", { timeZone: "America/Bogota" })}</time></dd></div>
+            </dl>
+            <p className={styles.sourceStatus} data-status={document.status} role="status">
+              <Icon name={document.status === "READY" ? "check" : "file"} /> {labels[document.status]}{expired ? " · El trabajo se interrumpió; puedes reintentar." : ""}
+            </p>
+            {opened && <p className={styles.viewerStatus}><Icon name="book" /> Abierto en el visor</p>}
+            {document.status === "FAILED" && <p className="notice error">{errors[document.errorCode ?? ""] ?? "No se pudo extraer el texto. El original se conserva y puedes reintentar."}</p>}
+            {document.status !== "READY" && <p className="hint">Original conservado en cuarentena. La descarga se habilita después del procesamiento seguro.</p>}
+            {document.status === "READY" && <div className="actions">
+              <button type="button" className={`button ${opened ? "secondary" : "primary"}`} disabled={!!busy} onClick={() => onRead(document)}>
+                <Icon name="book" /> Ver documento<span className="sr-only"> {document.originalFilename}</span>
+              </button>
+              <button type="button" className="button subtle" disabled={!!busy} onClick={() => void download(document)}>
+                <Icon name="download" /> Descargar<span className="sr-only"> {document.originalFilename}</span>
+              </button>
+            </div>}
+            {!archived && (document.status === "UPLOADED" || document.status === "FAILED" || expired) &&
+              <button className="button secondary" disabled={!!busy} onClick={() => void process(document)}>
+                {busy === document.documentId ? "Solicitando…" : document.status === "UPLOADED" ? "Procesar" : "Reintentar procesamiento"}
+              </button>}
+            <DocumentPermission document={document} archived={archived} busy={!!busy}
+              onChange={authorized => updatePermission(document, authorized)} />
+          </div>
+        </details>
       </li>;
     })}</ul>}
-    {!loading && documents.length > 0 && !filtered.length && <p role="status" className="hint">No hay documentos que coincidan con la búsqueda.</p>}
+    {!loading && documents.length > 0 && !filtered.length && <p role="status" className={styles.panelStatus}><Icon name="search" /> No hay documentos que coincidan con la búsqueda.</p>}
   </section>;
 }

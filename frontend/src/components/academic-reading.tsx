@@ -31,7 +31,7 @@ function DocumentText({ documentId }: { documentId: string }) {
   }, [documentId, retry]);
 
   return <div className={styles.extractedText}>
-    {!text && !error && <p role="status">Cargando texto…</p>}
+    {!text && !error && <p className={styles.panelStatus} role="status">Cargando texto…</p>}
     {error && <>
       <p role="alert" className="notice error">{error}</p>
       <button type="button" className="button secondary" onClick={() => setRetry(value => value + 1)}>Reintentar lectura</button>
@@ -52,7 +52,8 @@ export function AcademicReading({ document }: { document: DocumentSource | null 
   </div>;
 
   return <article className={styles.reading} aria-labelledby="reading-filename">
-    <header className={styles.readingHeading}><Icon name="file" /><h3 id="reading-filename">{document.originalFilename}</h3></header>
+    <header className={styles.readingHeading}><span className={styles.panelIcon}><Icon name="file" /></span>
+      <h3 id="reading-filename">{document.originalFilename}</h3></header>
     {/\.pdf$/i.test(document.originalFilename) ? <>
       <PdfViewer documentId={document.documentId} />
       <details onToggle={event => { if (event.currentTarget.open) setTextRequested(true); }}>

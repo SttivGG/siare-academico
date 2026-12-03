@@ -38,10 +38,10 @@ function attempts(count: number) {
   return count === 1 ? '1 intento considerado' : `${count} intentos considerados`;
 }
 function EvidenceProgress({ count, minimum }: { count: number; minimum: number }) {
+  const collected = count < minimum ? `${count} de ${minimum} intentos` : `${count} ${count === 1 ? 'intento' : 'intentos'} · mínimo ${minimum}`;
   return <div className={styles.evidenceProgress}>
-    <span>{count} de {minimum} intentos necesarios</span>
-    <progress aria-label="Intentos para reunir evidencia" aria-valuetext={`${count} de ${minimum} intentos necesarios`}
-      value={count} max={minimum} />
+    <span>Evidencia recopilada: <strong>{collected}</strong></span>
+    <progress aria-label="Evidencia recopilada" aria-valuetext={collected} value={Math.min(count, minimum)} max={minimum} />
   </div>;
 }
 
@@ -79,33 +79,40 @@ export function AdaptiveLearning({ subjectId, receipt, archived, busy, onOpen, o
   const unavailable = !!current && !report;
 
   return <section className={`adaptive-learning ${styles.adaptive}`} aria-labelledby={title}>
-    <header className={styles.adaptiveHeading}><Icon name="study" /><h3 id={title}>Aprendizaje adaptativo</h3></header>
-    <div aria-live="polite" aria-atomic="true">
-      {unavailable && <p className="notice">El aprendizaje adaptativo no está disponible temporalmente.</p>}
-      {report && <p className="hint">{attempts(report.observationCount)} en los últimos {report.windowDays} días.</p>}
-    </div>
-    {!current && <progress aria-label="Consultando recomendaciones" />}
-    {unavailable && <button type="button" className="button secondary" onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>}
+    <header className={styles.adaptiveHeading}>
+      <span className={styles.panelIcon}><Icon name="study" /></span>
+      <div><h3 id={title}>Aprendizaje adaptativo</h3><p>Temas para seguir practicando según tus últimos intentos.</p></div>
+    </header>
+    {report && <ul className={styles.adaptiveStats} aria-label="Datos del análisis">
+      <li>{attempts(report.observationCount)}</li>
+      <li>{report.topics.length} {report.topics.length === 1 ? 'tema analizado' : 'temas analizados'}</li>
+      <li>Últimos {report.windowDays} días</li>
+    </ul>}
+    {!current && <p className={styles.panelStatus} role="status">Consultando recomendaciones…</p>}
+    {unavailable && <div className={styles.adaptiveNotice}>
+      <p className="notice error" role="status">El aprendizaje adaptativo no está disponible temporalmente.</p>
+      <button type="button" className="button secondary" onClick={() => setRetry(value => value + 1)}>Volver a intentar</button>
+    </div>}
     {report && report.topics.length === 0 && <div className={styles.adaptiveNotice}>
       <strong><Icon name="evidence" /> Recopilar más evidencia</strong>
       <p>Completa actividades para recibir recomendaciones sobre lo que puedes practicar.</p>
       <EvidenceProgress count={report.observationCount} minimum={report.minimumObservations} />
       <button type="button" className="button secondary" onClick={onBrowse}>Ver actividades</button>
     </div>}
-    {ordered.length > 0 && <ul className="adaptive-learning-topics">
+    {report && ordered.length > 0 && <ul className="adaptive-learning-topics">
       {ordered.map(({ topic, action, explanation }) => <li key={topic.topicId} className={styles.topic} data-evidence={topic.status} data-action={action}>
         <div className={styles.topicMeta}>
           <span className={styles.evidence}><Icon name={action ? actions[action].icon : 'evidence'} />
             {action ? actions[action].label : evidenceLabel[topic.status]}</span>
-          <span className="hint">{attempts(topic.observationCount)}</span>
         </div>
         <h4>{topic.topic}</h4>
         <p>{explanation}</p>
-        {report && topic.observationCount < report.minimumObservations &&
-          <EvidenceProgress count={topic.observationCount} minimum={report.minimumObservations} />}
-        <button type="button" className="button secondary" disabled={busy}
-          aria-label={`${archived ? 'Consultar actividad' : 'Practicar'} de ${topic.topic}`}
-          onClick={() => onOpen(topic.activityId)}>{archived ? 'Consultar actividad' : 'Practicar'} <Icon name="arrow" /></button>
+        <div className={styles.topicActions}>
+          <EvidenceProgress count={topic.observationCount} minimum={report.minimumObservations} />
+          <button type="button" className="button primary" disabled={busy}
+            aria-label={`${archived ? 'Consultar actividad' : 'Practicar'} de ${topic.topic}`}
+            onClick={() => onOpen(topic.activityId)}>{archived ? 'Consultar actividad' : 'Practicar'} <Icon name="arrow" /></button>
+        </div>
       </li>)}
     </ul>}
   </section>;

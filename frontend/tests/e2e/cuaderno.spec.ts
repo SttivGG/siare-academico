@@ -1,4 +1,4 @@
-import { fixtureActivity, openNotebookTool, startNotebookAttempt } from './notebook';
+import { expandNotebookSource, fixtureActivity, openNotebookTool, startNotebookAttempt } from './notebook';
 import { chooseTheme } from './navigation';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -179,7 +179,7 @@ test('visual A: eight academic states in both themes at all eight requested size
     }
   }
   await captures('vacio');
-  const doc = await source(page.request, baseURL!, id, 'fuente-visual.pdf'); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Actualizar lista', exact: true }).click(); await page.getByRole('button', { name: 'Ver documento fuente-visual.pdf', exact: true }).click(); await captures('documento-seleccionado', 'Fuentes'); await panel(page, 'Aprendizaje'); await captures('lectura');
+  const doc = await source(page.request, baseURL!, id, 'fuente-visual.pdf'); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Actualizar lista', exact: true }).click(); await expandNotebookSource(page, 'fuente-visual.pdf'); await page.getByRole('button', { name: 'Ver documento fuente-visual.pdf', exact: true }).click(); await captures('documento-seleccionado', 'Fuentes'); await panel(page, 'Aprendizaje'); await captures('lectura');
   const a = await create(); await tool(page, 'Catálogo'); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await open(page, a.activityId); await page.getByRole('radio', { name: 'cuatro', exact: true }).check(); await captures('quiz');
   const c = await create('CROSSWORD'); await tool(page, 'Catálogo'); if ((await page.locator('.catalog-picker').getAttribute('open')) === null) await page.locator('.catalog-picker > summary').click(); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await open(page, c.activityId); await page.locator('[data-crossword-cell] input').first().fill('S'); await captures('crucigrama');
   await tool(page, 'Generar'); await captures('generacion');
@@ -197,7 +197,7 @@ test('documental: scanned READY source displays its OCR warning in the central r
   const { id } = await setup(page, baseURL!);
   const buffer = await readFile(new URL('../fixtures/documents/scanned.pdf', import.meta.url));
   await source(page.request, baseURL!, id, 'escaneado-h6.pdf', buffer);
-  await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); await page.getByRole('button', { name: 'Ver documento escaneado-h6.pdf', exact: true }).click();
+  await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); await expandNotebookSource(page, 'escaneado-h6.pdf'); await page.getByRole('button', { name: 'Ver documento escaneado-h6.pdf', exact: true }).click();
   const reader = page.getByRole('article', { name: 'escaneado-h6.pdf' });
   await expect(reader.locator('canvas[data-rendered=true]')).toBeVisible();
   await reader.getByText('Leer texto extraído', { exact: true }).click();
@@ -208,7 +208,7 @@ test('documental: uploaded quarantine becomes FAILED safely and offers an explic
   const { id } = await setup(page, baseURL!);
   const buffer = await readFile(new URL('../fixtures/documents/blank.pdf', import.meta.url));
   const response = await page.request.post(`/api/files/subjects/${id}/documents`, { headers: headers(baseURL!), multipart: { file: { name: 'sin-texto-h6.pdf', mimeType: 'application/pdf', buffer } } }); expect(response.status()).toBe(201);
-  await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); const row = page.locator('.document-list > li').filter({ hasText: 'sin-texto-h6.pdf' });
+  await page.goto(`/materias/${id}`); await panel(page, 'Fuentes'); const row = await expandNotebookSource(page, 'sin-texto-h6.pdf');
   await expect(row.getByText('Cargado', { exact: true })).toBeVisible(); await expect(row).toContainText('cuarentena'); await expect(row.getByRole('button', { name: /Descargar|Ver documento/ })).toHaveCount(0);
   await row.getByRole('button', { name: 'Procesar', exact: true }).click(); await expect(row.getByText('Procesamiento fallido', { exact: true })).toBeVisible({ timeout: 60_000 }); await expect(row.getByRole('button', { name: 'Reintentar procesamiento', exact: true })).toBeEnabled(); await expect(row.getByRole('button', { name: /Descargar|Ver documento/ })).toHaveCount(0); await expect(row).toContainText('No se encontró texto reconocible');
   await page.screenshot({ path: `${process.env.ACADEMIC_EVIDENCE_DIR ?? "../docs/design/evidencias/h6-3"}/${info.project.name}/fuente-failed.png`, fullPage: true });

@@ -95,6 +95,16 @@
 .generatingIcon { background: var(--surface); }
 .generating p { margin: 4px 0; }
 .generating progress { inline-size: min(100%, 18rem); }
+.generating[hidden] { display: none; opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .generating {
+    transition: opacity 180ms var(--ease), display 180ms;
+    transition-behavior: allow-discrete;
+  }
+  @starting-style {
+    .generating:not([hidden]) { opacity: 0; }
+  }
+}
 
 @container study (min-width: 540px) {
   .preferences { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
