@@ -13,7 +13,7 @@ const evidenceLabel = {
 const actions = {
   PRACTICE_TOPIC: { label: 'Practicar nuevamente', icon: 'repeat' },
   REVIEW_TOPIC: { label: 'Repasar el tema', icon: 'book' },
-  COLLECT_EVIDENCE: { label: 'Recopilar más evidencia', icon: 'evidence' },
+  COLLECT_EVIDENCE: { label: 'Evidencia insuficiente', icon: 'evidence' },
   MAINTAIN_LEVEL: { label: 'Mantener el nivel', icon: 'check' },
 } as const;
 type Topic = {

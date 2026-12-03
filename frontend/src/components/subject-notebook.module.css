@@ -340,7 +340,7 @@
 .topicActions { display: grid; gap: 12px; margin-block-start: auto; padding-block-start: 10px; }
 .evidenceProgress { display: grid; gap: 5px; font-size: .8125rem; }
 .evidenceProgress strong { display: block; }
-.evidenceProgress > progress { inline-size: 100%; accent-color: var(--evidence-ink, var(--info)); }
+.evidenceProgress > progress { --accent: var(--evidence-ink, var(--info)); inline-size: 100%; }
 .adaptive :global(.button) { justify-self: start; white-space: normal; }
 .topicActions :global(.button) { justify-self: stretch; justify-content: space-between; }
 .topic button svg { inline-size: 14px; }

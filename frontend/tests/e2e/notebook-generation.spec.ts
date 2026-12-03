@@ -280,6 +280,7 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     await expect(start).toBeFocused();
     await expect(player).toHaveCount(0);
     await expect(page.getByRole('progressbar', { name: 'Creando tu actividad' })).toHaveCount(0);
+    await expect(dialog).toHaveCSS('animation-duration', mobile ? '0s' : '0.42s');
     await page.screenshot({ path: `${output}/actividad-lista-${kind.toLowerCase()}-${count}-${info.project.name}.png`, animations: 'disabled' });
     if (count === 5 || count === 15) {
       await page.keyboard.press('Tab');
@@ -295,7 +296,6 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
       await expect(catalogCard).toHaveCount(1);
       await catalogCard.click();
     } else {
-      if (mobile) await expect(dialog).toHaveCSS('animation-name', 'none');
       await start.click();
     }
     await expect(player.getByRole('heading', { name: title, exact: true })).toBeVisible();
