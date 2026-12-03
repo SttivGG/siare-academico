@@ -107,7 +107,33 @@ export default function DocumentScreen() {
             {document.status === 'READY' ? (
               <Button title="Ver texto" onPress={() => void readText()} busy={busy} />
             ) : null}
+            <Button
+              title={document.aiPermission?.authorized ? 'Retirar permiso IA' : 'Autorizar uso con IA'}
+              variant="secondary"
+              busy={busy}
+              onPress={() => {
+                void (async () => {
+                  if (busy) return;
+                  setBusy(true);
+                  setError(null);
+                  try {
+                    const aiPermission = await documentsApi.updateAiPermission(
+                      document.documentId,
+                      !(document.aiPermission?.authorized ?? false),
+                    );
+                    setDocument((prev) => (prev ? { ...prev, aiPermission } : prev));
+                  } catch (cause) {
+                    setError(errorMessage(cause));
+                  } finally {
+                    setBusy(false);
+                  }
+                })();
+              }}
+            />
           </View>
+          <Text style={[styles.meta, { color: theme.muted }]}>
+            Uso con IA: {document.aiPermission?.authorized ? 'Autorizado (Google Gemini)' : 'Sin autorización'}
+          </Text>
         </Panel>
       ) : (
         <Body>Cargando documento…</Body>
