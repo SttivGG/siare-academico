@@ -1,0 +1,44 @@
+.dashboard {
+  display: grid;
+  gap: 16px;
+  padding: clamp(16px, 3vw, 32px);
+}
+
+.dashboard p { margin: 0; }
+.dashboard > :global(.field) { max-inline-size: 32rem; }
+.filters, .card, .activity, .status { display: grid; gap: 12px; }
+.status { justify-items: start; }
+.dateFields { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; }
+.dateFields > :global(.field) { flex: 1 1 10rem; max-inline-size: 16rem; }
+.dateFields > button { margin-block-start: calc(1.5em + 8px); }
+.cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.card {
+  align-content: start;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--glass-secondary);
+  padding: clamp(14px, 2vw, 24px);
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.75rem), 1fr));
+  gap: 12px 16px;
+  margin: 0;
+}
+
+.metrics dt { color: var(--muted); font-size: .875rem; }
+.metrics dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.activityList { padding: 0; margin: 0; list-style: none; }
+.activity { border-block-start: 1px solid var(--border); padding-block: 12px; }
+.activity h4 { margin: 0; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+@media (min-width: 1000px) {
+  .cards { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+}
+
+@media (max-width: 580px) {
+  .dateFields > :global(.field) { flex-basis: 100%; max-inline-size: none; }
+  .dateFields > button { margin-block-start: 0; }
+}

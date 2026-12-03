@@ -1,8 +1,21 @@
 [CmdletBinding()]
-param()
-. (Join-Path $PSScriptRoot 'Common.ps1')
+param(
+    [string]$InstallationRoot = (Split-Path -Parent $PSScriptRoot),
+    [string]$BackupDirectory
+)
+. (Join-Path $PSScriptRoot 'Common.ps1') -InstallationRoot $InstallationRoot
 Assert-SiareDocker
 Assert-SiareOwnership
+if ($BackupDirectory) {
+    $directory = Get-Item -LiteralPath $BackupDirectory
+    if (!$directory.PSIsContainer -or ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        @(Get-ChildItem -Force -LiteralPath $directory.FullName).Count) {
+        throw 'El destino del respaldo debe ser un directorio local vacío.'
+    }
+    $directory = $directory.FullName
+} else {
+    $directory = Join-Path $script:SiareRoot ('.local/backups/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
+}
 $volumes = @($script:SiareLegacyVolumes | ForEach-Object { "${script:SiareProject}_$_" })
 $ch = "${script:SiareProject}_clickhouse-data"
 $known = @(& docker volume ls -q --filter "label=com.docker.compose.project=$script:SiareProject")
@@ -16,8 +29,7 @@ if ($ids.Count) {
     if ($LASTEXITCODE -ne 0) { throw 'No se pudo detener SIARE limpiamente. No se copian archivos activos.' }
 }
 Assert-SiareVolumesIdle $volumes
-$directory = Join-Path $script:SiareRoot ('.local/backups/' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0,8))
-New-Item -ItemType Directory -Path $directory | Out-Null
+if (!$BackupDirectory) { New-Item -ItemType Directory -Path $directory | Out-Null }
 Copy-Item -LiteralPath $script:SiareEnv -Destination (Join-Path $directory 'siare.env')
 Copy-Item -LiteralPath (Join-Path $script:SiareRoot 'docker/recovery/compose.fase2.yaml.disabled') -Destination $directory
 $entries = @()

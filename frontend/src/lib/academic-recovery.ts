@@ -8,7 +8,7 @@ export const RECOVERY_DB = 'siare-academic-recovery';
 const MAX_BYTES = 8 * 1024 * 1024;
 type Binding = { version: number; userId: string; subjectId: string; sources: string[]; activities: string[]; updatedAt: number; expiresAt: number; consent: true; salt: number[]; iterations: number };
 export type RecoveryRecord = Binding & { id: string; iv: number[]; ciphertext: ArrayBuffer; revision: number; owner: string; leaseUntil: number };
-type Snapshot = { version: number; editedAt: number; sourceId: string | null; panel: AcademicState['panel']; tool: AcademicState['tool']; selectedActivity: string | null; receipts: Record<string, string>; drafts: Record<string, Pick<ReturnType<typeof newDraft>, 'raw' | 'topic' | 'type' | 'count' | 'gridSize' | 'reviewed' | 'sourceFingerprint'>>; attempts: Record<string, Pick<ReturnType<typeof newAttempt>, 'answers' | 'cells' | 'index' | 'direction' | 'startedAt' | 'frozen'>> };
+type Snapshot = { version: number; editedAt: number; sourceId: string | null; panel: AcademicState['panel']; tool: AcademicState['tool'] | 'bank'; selectedActivity: string | null; receipts: Record<string, string>; drafts: Record<string, Pick<ReturnType<typeof newDraft>, 'raw' | 'topic' | 'type' | 'count' | 'gridSize' | 'reviewed' | 'sourceFingerprint'>>; attempts: Record<string, Pick<ReturnType<typeof newAttempt>, 'answers' | 'cells' | 'index' | 'direction' | 'startedAt' | 'frozen'>> };
 const recordId = (userId: string, subjectId: string) => `${userId}/${subjectId}`;
 const encoder = new TextEncoder();
 function binding(r: Binding): Binding { return { version: r.version, userId: r.userId, subjectId: r.subjectId, sources: r.sources, activities: r.activities, updatedAt: r.updatedAt, expiresAt: r.expiresAt, consent: r.consent, salt: r.salt, iterations: r.iterations }; }
@@ -57,7 +57,7 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function requireValue(condition: unknown): asserts condition { if (!condition) throw new Error('Formato de recuperación inválido.'); }
 function strings(value: unknown, max: number) { requireValue(!!value && typeof value === 'object' && !Array.isArray(value)); requireValue(Object.entries(value).length <= 625 && Object.entries(value).every(([k, v]) => k.length <= 64 && typeof v === 'string' && v.length <= max)); }
 function validateSnapshot(s: Snapshot) {
-  requireValue(s && s.version === RECOVERY_VERSION && Number.isFinite(s.editedAt) && s.editedAt <= Date.now() && s.editedAt + MAX_AGE > Date.now() && ['sources', 'learning', 'study'].includes(s.panel) && ['reading', 'catalog', 'bank', 'attempt'].includes(s.tool));
+  requireValue(s && s.version === RECOVERY_VERSION && Number.isFinite(s.editedAt) && s.editedAt <= Date.now() && s.editedAt + MAX_AGE > Date.now() && ['sources', 'learning', 'study'].includes(s.panel) && ['reading', 'catalog', 'bank', 'attempt', 'generate'].includes(s.tool));
   requireValue(s.sourceId === null || uuid.test(s.sourceId)); requireValue(s.selectedActivity === null || uuid.test(s.selectedActivity));
   requireValue(s.receipts && typeof s.receipts === 'object' && !Array.isArray(s.receipts) && Object.keys(s.receipts).length <= 100 && Object.entries(s.receipts).every(([id, attempt]) => uuid.test(id) && typeof attempt === 'string' && uuid.test(attempt)));
   requireValue(s.drafts && typeof s.drafts === 'object' && !Array.isArray(s.drafts) && Object.keys(s.drafts).length <= 100);
@@ -79,7 +79,7 @@ export function restoreSnapshot(snapshot: Snapshot, documents: DocumentSource[],
   for (const id of Object.keys(snapshot.drafts)) if (id !== 'external') requireValue(documentIds.has(id));
   if (snapshot.sourceId) requireValue(documentIds.has(snapshot.sourceId));
   state.source = documents.find(d => d.documentId === snapshot.sourceId) ?? null;
-  state.editedAt = snapshot.editedAt; state.tool = snapshot.tool; state.panel = snapshot.panel; state.selectedActivity = snapshot.selectedActivity;
+  state.editedAt = snapshot.editedAt; state.tool = snapshot.tool === 'bank' ? 'catalog' : snapshot.tool; state.panel = snapshot.panel; state.selectedActivity = snapshot.selectedActivity;
   for (const [id, d] of Object.entries(snapshot.drafts)) {
     let bank = null;
     try { bank = parseBank(d.raw); validateGeneration(bank, d.type, d.topic.trim(), d.count, d.gridSize); } catch { bank = null; /* Keep incomplete raw drafts; they are deliberately editable. */ }

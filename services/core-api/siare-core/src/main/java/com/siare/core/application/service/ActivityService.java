@@ -35,8 +35,41 @@ public final class ActivityService implements ActivityUseCase {
             if(bank==null) bank=structured.read(content.text());
             validateSources(bank,content);
         }
+        if (bank != null && (bank.questions().stream().anyMatch(q -> q.source() != null && q.source().documentId() != null)
+                || bank.words().stream().anyMatch(word -> word.source() != null && word.source().documentId() != null)))
+            throw ActivityException.validation("Usa la publicación de borradores para asociar varias fuentes documentales.");
+        return save(owner,subject,family,document,topic,bank,count,gridSize,null);
+    }
+    /** Publish references to multiple documents through the same H3 factory and persistence. */
+    @Override public SavedActivity publishReviewedBank(UUID owner,UUID subject,ActivityFamily family,UUID document,String topic,ActivityBank bank,int count,int gridSize) {
+        return publishReviewedBank(owner,subject,family,document,topic,bank,count,gridSize,null);
+    }
+    @Override public SavedActivity publishReviewedBank(UUID owner,UUID subject,ActivityFamily family,UUID document,String topic,ActivityBank bank,int count,int gridSize,String title) {
+        writable(owner,subject);
+        var contents = new HashMap<UUID, ExtractedContent>();
+        for (var question : bank.questions()) {
+            String answer = question.options().stream().filter(o -> o.id().equals(question.correctOptionId())).findFirst().orElseThrow().text();
+            var source = question.source();
+            evidence(source, answer, contents.computeIfAbsent(source.documentId(), id -> reviewedContent(owner, subject, id)));
+        }
+        for (var word : bank.words()) {
+            var source = word.source();
+            evidence(source, word.answer(), contents.computeIfAbsent(source.documentId(), id -> reviewedContent(owner, subject, id)));
+        }
+        return save(owner,subject,family,document,topic,bank,count,gridSize,title);
+    }
+    private ExtractedContent reviewedContent(UUID owner, UUID subject, UUID document) {
+        if (document == null) throw ActivityException.insufficient();
+        var metadata = documents.get(owner, document);
+        if (!owner.equals(metadata.ownerId()) || !subject.equals(metadata.subjectId())) throw new BusinessException(FORBIDDEN,"El documento no pertenece a esta materia y usuario.");
+        if (metadata.status() != DocumentStatus.READY) throw new ActivityException(409,"TEXT_NOT_READY","El documento debe estar READY.");
+        var content = documents.text(owner, document);
+        if (content == null) throw ActivityException.insufficient();
+        return content;
+    }
+    private SavedActivity save(UUID owner,UUID subject,ActivityFamily family,UUID document,String topic,ActivityBank bank,int count,int gridSize,String title) {
         var generated=generator.generate(family,new GenerationRequest(subject.toString(),topic,bank,count,gridSize));
-        var saved=new SavedActivity(UUID.randomUUID(),subject,document,topic.strip(),clock.instant(),"AVAILABLE",generated);
+        var saved=new SavedActivity(UUID.randomUUID(),subject,document,topic.strip(),clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS),"AVAILABLE",generated,title);
         return tx.required(()->{ writable(owner,subject); activities.insert(saved); return saved; });
     }
     private void validateSources(ActivityBank bank,ExtractedContent content) {

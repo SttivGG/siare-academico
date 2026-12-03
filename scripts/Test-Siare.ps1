@@ -1,7 +1,8 @@
 [CmdletBinding()]
-param()
+param([string]$InstallationRoot = (Split-Path -Parent $PSScriptRoot))
 
-. (Join-Path $PSScriptRoot 'Common.ps1')
+$controls = Join-Path $InstallationRoot 'scripts'
+. (Join-Path $controls 'Common.ps1')
 Assert-SiareDocker
 Assert-SiareOwnership
 Test-SiareComposeFiles
@@ -39,7 +40,9 @@ Invoke-SiareCompose exec -T progress-api node -e "fetch('http://127.0.0.1:3001/h
 $frontend = Invoke-RestMethod -Uri 'http://127.0.0.1:3100/api/health' -TimeoutSec 10
 if ($frontend.status -ne 'UP') { throw 'Fallo frontend -> servidor Next.js -> Spring.' }
 $page = Invoke-WebRequest -Uri 'http://127.0.0.1:3100/' -UseBasicParsing -TimeoutSec 15
-if ($page.StatusCode -ne 200 -or $page.Content -notmatch 'Spring disponible') { throw 'La pagina no confirma comunicacion con Spring.' }
+if ($page.StatusCode -ne 200 -or $page.Content -cnotmatch '>[ \t]*(?:Servicio de acceso disponible|Spring disponible \u00b7 UP)[ \t]*<') {
+    throw 'La pagina no confirma comunicacion con Spring.'
+}
 
 # Prove only the two approved host ports are published.
 foreach ($service in $expected) {
@@ -54,5 +57,6 @@ foreach ($service in $expected) {
         }
     }
 }
-& (Join-Path $PSScriptRoot 'Test-ClickHouse.ps1')
-Write-Host 'OK: tres backends, cinco motores de datos, puertos y frontend -> Spring.'
+& (Join-Path $controls 'Test-ClickHouse.ps1')
+Write-Host 'OK infraestructura: tres backends, cinco motores de datos, puertos y frontend -> Spring.'
+Write-Host 'La disponibilidad funcional de progreso e indicadores se valida con pruebas de integracion independientes.'

@@ -1,10 +1,10 @@
 # H6: solapamientos y propuestas que se conservan
 
 Esta revisión distingue identidad de bytes, similitud visual y coincidencia de
-responsabilidad. El [inventario exacto](H6_EXACT_DUPLICATES.csv) contiene 111
+responsabilidad. El [inventario exacto](https://github.com/SttivGG/siare-academico/blob/8cf658df41526b076f02ca64b693a8faf80c2ca0/docs/release/H6_EXACT_DUPLICATES.csv) contiene 111
 grupos y 250 rutas; no demuestra por sí mismo que una copia carezca de función.
 
-La [comparación visual](H6_VISUAL_SIMILARITY.csv) procesó 1936 imágenes históricas
+La [comparación visual](https://github.com/SttivGG/siare-academico/blob/8cf658df41526b076f02ca64b693a8faf80c2ca0/docs/release/H6_VISUAL_SIMILARITY.csv) procesó 1936 imágenes históricas
 con dHash de 64 bits (gris 9 × 8), comparando dimensiones originales iguales y
 distancia hasta cuatro bits, con hasta tres vecinos por imagen. Encontró 1270
 parejas de SHA-256 distinto. Es una señal para inspección, sensible a recortes,

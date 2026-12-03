@@ -3,7 +3,7 @@
   "info": {
     "title": "SIARE — Fases 1/2, H2 y H3 actividades",
     "version": "0.5.0",
-    "description": "API Bearer SIARE para login local, sesiones rotatorias, MFA, roles, materias y documentos. BFF Next.js con cookies HttpOnly y CSRF. OIDC Google y GitLab.com web, PKCE, vinculación explícita y MFA SIARE. Google login/alta confirmados históricamente; GitLab configurado localmente, canje y recorridos reales pendientes. OIDC nativo requiere adaptación propia; no reutilizar cookies BFF. SMTP real pendiente. Ver docs/CONTRATO_API_MOBILE.md. H3: generación y evaluación Quiz/Crucigrama con Abstract Factory, bancos revisados, fuentes documentales READY, intentos MySQL idempotentes y outbox durable. Transporte Express y ML pendientes; ver H3_ACTIVIDADES.md."
+    "description": "API Bearer SIARE para login local, sesiones rotatorias, MFA, roles, materias y documentos. BFF Next.js con cookies HttpOnly y CSRF. OIDC Google y GitLab.com web, PKCE, vinculación explícita y MFA SIARE. Google login/alta confirmados históricamente; GitLab configurado localmente, canje y recorridos reales pendientes. OIDC nativo requiere adaptación propia; no reutilizar cookies BFF. SMTP real pendiente. Ver docs/CONTRATO_API_MOBILE.md. H3: generación y evaluación Quiz/Crucigrama con Abstract Factory, bancos revisados, fuentes documentales READY, intentos MySQL idempotentes y outbox durable. H7-B incorpora el contrato de progreso e indicadores y prepara el transporte Express. H7-C integra progreso e indicadores. H7-D añade recomendaciones de aprendizaje adaptativo por materia."
   },
   "servers": [
     {
@@ -17,6 +17,352 @@
     }
   ],
   "paths": {
+    "/api/v1/subjects/{subjectId}/learning/recommendations": {
+      "get": {
+        "operationId": "getSubjectLearningRecommendations",
+        "summary": "Consultar recomendaciones de aprendizaje adaptativo",
+        "description": "Usa solo intentos evaluados por Spring de la sesión autenticada. Incluye evidencia por tema, incluso cuando esta es insuficiente. Admite materias propias archivadas.",
+        "tags": [
+          "Aprendizaje"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Análisis disponible o evidencia insuficiente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningRecommendations"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Identificador de materia inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Materia ajena a la sesión.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia no encontrada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Análisis temporalmente indisponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LearningRecommendations"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subjects/{subjectId}/progress": {
+      "get": {
+        "operationId": "getSubjectProgress",
+        "summary": "Consultar el progreso de una materia",
+        "description": "La cuenta autenticada identifica al estudiante. La primera página vacía distingue la ausencia de intentos de una proyección pendiente.",
+        "tags": [
+          "Progreso"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "description": "Materia propia de la cuenta autenticada.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "Cursor opaco de la misma cuenta y materia.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{147}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta completada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectProgress"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación o intervalo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida, requerida o vencida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La materia pertenece a otra cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependencia temporalmente no disponible. Reintentar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/subjects/{subjectId}/indicators": {
+      "get": {
+        "operationId": "getSubjectIndicators",
+        "summary": "Consultar indicadores de una materia",
+        "description": "Intervalo UTC [from,to) de hasta 31 días. Solo devuelve métricas cuando la ingesta cubre los intentos del intervalo observados por Spring.",
+        "tags": [
+          "Progreso"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "description": "Materia propia de la cuenta autenticada.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,3})?Z$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Consulta completada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubjectIndicators"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paginación o intervalo inválido.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión inválida, requerida o vencida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La materia pertenece a otra cuenta.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Dependencia temporalmente no disponible. Reintentar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "operationId": "health",
@@ -1355,6 +1701,10 @@
                   "file": {
                     "type": "string",
                     "format": "binary"
+                  },
+                  "aiNoticeVersion": {
+                    "type": "string",
+                    "description": "Versión vigente del aviso si el propietario autoriza el procesamiento externo al cargar."
                   }
                 },
                 "required": [
@@ -1473,6 +1823,78 @@
             }
           }
         ]
+      }
+    },
+    "/api/v1/documents/{documentId}/ai-permission": {
+      "put": {
+        "operationId": "setDocumentAiPermission",
+        "summary": "Autorizar o revocar el uso de fragmentos de un documento propio",
+        "tags": [
+          "Documentos"
+        ],
+        "parameters": [
+          {
+            "name": "documentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "authorized"
+                ],
+                "properties": {
+                  "authorized": {
+                    "type": "boolean"
+                  },
+                  "noticeVersion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "Versión del aviso vigente al autorizar."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Estado persistente del permiso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentAiPermission"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          }
+        }
       }
     },
     "/api/v1/documents/{documentId}/process": {
@@ -2580,97 +3002,6 @@
       }
     },
     "/api/v1/subjects/{subjectId}/activities": {
-      "post": {
-        "operationId": "createActivity",
-        "summary": "Generar Quiz o Crucigrama de materia propia",
-        "tags": [
-          "Actividades H3"
-        ],
-        "description": "Bearer SIARE vigente y propiedad de la materia obligatorios. Respuestas privadas no-store.",
-        "responses": {
-          "201": {
-            "description": "Operación completada y durable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityView"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado."
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error500"
-          },
-          "422": {
-            "description": "INSUFFICIENT_CONTENT, UNSUPPORTED_SOURCE o INVALID_CROSSWORD. No se fabrica contenido de sustitución.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Contenido documental no disponible.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "subjectId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ActivityCreate"
-              }
-            }
-          }
-        }
-      },
       "get": {
         "operationId": "listActivities",
         "summary": "Listar actividades propias con cursor",
@@ -3039,6 +3370,313 @@
           }
         ]
       }
+    },
+    "/api/v1/subjects/{subjectId}/activity-generation": {
+      "post": {
+        "operationId": "generateAcademicDraft",
+        "summary": "Generar y publicar una actividad con IA para la materia propia",
+        "tags": [
+          "Borradores H5-D"
+        ],
+        "description": "Disponible para USER con una sesión válida. Verifica propiedad, procesamiento y autorización persistente de cada documento. Spring valida y publica la actividad antes de responder. Repetir la configuración con el mismo requestId recupera la actividad publicada. La vista previa a la evaluación no contiene soluciones ni citas literales.",
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentActivityGenerationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Actividad existente recuperada con la misma solicitud.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "description": "Contenido privado, incluidos errores."
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "/api/v1/activities/{activityId}"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Actividad validada y publicada. La URL de la actividad se incluye en Location.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "description": "Contenido privado, incluidos errores."
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "/api/v1/activities/{activityId}"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Configuración inválida o campos no permitidos.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Se requiere una sesión válida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "El rol, la propiedad o la autorización documental impide generar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Materia o documento inexistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de idempotencia, materia archivada o documento cambiado.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Solicitud demasiado grande.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Fuentes insuficientes o cuadrícula inválida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Generación temporalmente ocupada.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "La salida no cumple el contrato de generación.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Generación temporalmente no disponible.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "La generación superó el plazo. Conserva requestId para reintentar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/subjects/{subjectId}/activity-generation/{requestId}": {
+      "get": {
+        "summary": "Recuperar la publicación propia por requestId",
+        "tags": [
+          "Actividades"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta autorizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Se requiere una sesión válida."
+          },
+          "403": {
+            "description": "Acceso denegado."
+          },
+          "404": {
+            "description": "Recurso no encontrado."
+          }
+        }
+      }
+    },
+    "/api/v1/subjects/{subjectId}/activity-generation/name/{family}": {
+      "get": {
+        "summary": "Consultar el próximo nombre sugerido de la materia propia",
+        "tags": [
+          "Actividades"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "QUIZ",
+                "CROSSWORD"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta autorizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "title"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Se requiere una sesión válida."
+          },
+          "403": {
+            "description": "Acceso denegado."
+          },
+          "404": {
+            "description": "Recurso no encontrado."
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3050,6 +3688,327 @@
       }
     },
     "schemas": {
+      "LearningRecommendations": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "modelVersion",
+          "analyzedAt",
+          "minimumObservations",
+          "successThreshold",
+          "windowDays",
+          "observationCount",
+          "topics",
+          "recommendations"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "INSUFFICIENT_EVIDENCE",
+              "UNAVAILABLE"
+            ]
+          },
+          "modelVersion": {
+            "type": "string",
+            "const": "baseline-error-rate-v1"
+          },
+          "analyzedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "minimumObservations": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "successThreshold": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "maximum": 1
+          },
+          "windowDays": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "observationCount": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "topics": {
+            "type": "array",
+            "maxItems": 1000,
+            "items": {
+              "$ref": "#/components/schemas/LearningTopic"
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "$ref": "#/components/schemas/LearningRecommendation"
+            }
+          }
+        }
+      },
+      "LearningTopic": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topicId",
+          "topic",
+          "activityId",
+          "status",
+          "observationCount",
+          "difficultyScore",
+          "explanation"
+        ],
+        "properties": {
+          "topicId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "topic": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "SATISFACTORY",
+              "OBSERVED_DIFFICULTY",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "observationCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "difficultyScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Proporción observada de intentos por debajo del umbral. Null si la evidencia es insuficiente."
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          }
+        }
+      },
+      "LearningRecommendation": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "topicId",
+          "priority",
+          "action",
+          "reasonCode",
+          "explanation",
+          "observationCount"
+        ],
+        "properties": {
+          "topicId": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "PRACTICE_TOPIC",
+              "REVIEW_TOPIC",
+              "COLLECT_EVIDENCE",
+              "MAINTAIN_LEVEL"
+            ]
+          },
+          "reasonCode": {
+            "type": "string",
+            "enum": [
+              "SATISFACTORY",
+              "OBSERVED_DIFFICULTY",
+              "INSUFFICIENT_EVIDENCE"
+            ]
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240
+          },
+          "observationCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      },
+      "ProgressStatus": {
+        "type": "string",
+        "enum": [
+          "NO_DATA",
+          "AVAILABLE",
+          "PENDING_INGESTION"
+        ]
+      },
+      "ActivityProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "activityId",
+          "attemptCount",
+          "bestScore",
+          "lastScore",
+          "lastAttemptAt"
+        ],
+        "properties": {
+          "activityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "attemptCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bestScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lastScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lastAttemptAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SubjectProgress": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "items",
+          "nextCursor",
+          "asOf"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProgressStatus"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActivityProgress"
+            },
+            "maxItems": 100
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{147}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProgressMetrics": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "attemptCount",
+          "averageScore",
+          "totalDurationMs",
+          "asOf",
+          "ingestionLagMs"
+        ],
+        "properties": {
+          "attemptCount": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "averageScore": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "totalDurationMs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "asOf": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ingestionLagMs": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SubjectIndicators": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "from",
+          "to",
+          "indicators"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/ProgressStatus"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "indicators": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Error": {
         "type": "object",
         "additionalProperties": false,
@@ -3744,6 +4703,9 @@
                 "type": "null"
               }
             ]
+          },
+          "aiPermission": {
+            "$ref": "#/components/schemas/DocumentAiPermission"
           }
         },
         "required": [
@@ -3758,7 +4720,8 @@
           "processedAt",
           "errorCode",
           "operationId",
-          "leaseUntil"
+          "leaseUntil",
+          "aiPermission"
         ]
       },
       "Text": {
@@ -4190,6 +5153,11 @@
                 "type": "null"
               }
             ]
+          },
+          "documentId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Documento de la materia que sustenta el ítem generado."
           }
         },
         "required": [
@@ -4316,92 +5284,6 @@
           "clue",
           "topic"
         ]
-      },
-      "ActivityBank": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "validated": {
-            "const": true,
-            "type": "boolean",
-            "description": "Declaración del autor de revisión previa; el servidor valida estructura y evidencia, no certifica veracidad factual."
-          },
-          "questions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuizBankQuestion"
-            },
-            "minItems": 0,
-            "maxItems": 50
-          },
-          "words": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CrosswordBankWord"
-            },
-            "minItems": 0,
-            "maxItems": 12
-          }
-        },
-        "required": [
-          "validated"
-        ]
-      },
-      "ActivityCreate": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "QUIZ",
-              "CROSSWORD"
-            ]
-          },
-          "documentId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "topic": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1
-          },
-          "bank": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ActivityBank"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 50
-          },
-          "gridSize": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 25
-          }
-        },
-        "required": [
-          "type",
-          "topic",
-          "count",
-          "gridSize"
-        ],
-        "description": "Materia propia activa. Quiz: count preguntas del tema; crucigrama: count 2–12 palabras del tema. Sin bank se requiere un documento READY cuyo texto completo sea JSON ActivityBank. Toda entrada documental exige fuente, fragmentIndex y quote verificables. gridSize obligatorio también para Quiz (se ignora allí)."
       },
       "QuizQuestionView": {
         "type": "object",
@@ -4963,6 +5845,317 @@
           "source"
         ],
         "description": "Evento durable en outbox MySQL; puerto AttemptEventPublisher. El adaptador HTTP Express aún no está instalado. Contrato propuesto alineado con PR #4, pendiente de aceptación del consumidor. No es endpoint público."
+      },
+      "H5Question": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "prompt",
+          "options",
+          "correctOptionId",
+          "topic",
+          "source",
+          "explanation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "\\S"
+          },
+          "options": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": {
+              "$ref": "#/components/schemas/H5Option"
+            }
+          },
+          "correctOptionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "source": {
+            "$ref": "#/components/schemas/H5Source"
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "H5Option": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "H5Source": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reference",
+          "fragmentIndex",
+          "unitType",
+          "unitNumber",
+          "quote"
+        ],
+        "properties": {
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "pattern": "\\S"
+          },
+          "fragmentIndex": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1999
+          },
+          "unitType": {
+            "enum": [
+              "page",
+              "slide",
+              "section",
+              "image"
+            ]
+          },
+          "unitNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "quote": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "H5Word": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "answer",
+          "clue",
+          "topic",
+          "source",
+          "explanation"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "clue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "\\S"
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "source": {
+            "$ref": "#/components/schemas/H5Source"
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "pattern": "\\S"
+          }
+        }
+      },
+      "H5Quality": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requiresHumanReview",
+          "checks"
+        ],
+        "properties": {
+          "requiresHumanReview": {
+            "const": true
+          },
+          "checks": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evidenceSupported",
+              "answerSupported",
+              "explanationSupported",
+              "unambiguous",
+              "topicAligned",
+              "noDuplicates"
+            ],
+            "properties": {
+              "evidenceSupported": {
+                "const": true
+              },
+              "answerSupported": {
+                "const": true
+              },
+              "explanationSupported": {
+                "const": true
+              },
+              "unambiguous": {
+                "const": true
+              },
+              "topicAligned": {
+                "const": true
+              },
+              "noDuplicates": {
+                "const": true
+              }
+            }
+          }
+        }
+      },
+      "StudentActivityGenerationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "requestId",
+          "documentIds",
+          "type",
+          "count"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "type": {
+            "enum": [
+              "QUIZ",
+              "CROSSWORD"
+            ]
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "gridSize": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 25
+          },
+          "externalProcessingConsent": {
+            "type": "boolean",
+            "description": "Campo legado. Spring consulta la autorización persistente vigente de cada documento."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          }
+        }
+      },
+      "DocumentAiPermission": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "authorized",
+          "grantedAt",
+          "revokedAt",
+          "noticeVersion",
+          "scope"
+        ],
+        "properties": {
+          "authorized": {
+            "type": "boolean"
+          },
+          "grantedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revokedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "noticeVersion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scope": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       }
     },
     "responses": {

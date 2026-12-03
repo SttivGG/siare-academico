@@ -43,3 +43,7 @@ Thumbs.db
 *.p12
 *.pfx
 *.keystore
+*.jks
+*.dump
+*.sql.gz
+*.sql.bak

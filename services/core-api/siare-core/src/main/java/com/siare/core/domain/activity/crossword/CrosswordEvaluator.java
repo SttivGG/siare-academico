@@ -8,6 +8,6 @@ public final class CrosswordEvaluator implements Evaluator<Crossword,CrosswordSu
         var answers=((CrosswordAnswers)submission).answers();
         ActivityRules.answers(answers,words.stream().map(ActivityBank.Word::id).collect(Collectors.toSet()));
         return new Evaluation(words.stream().map(w->new Evaluation.Item(w.id(),w.answer().equals(ActivityRules.normalize(answers.get(w.id()))),
-                answers.get(w.id()),w.answer(),w.clue())).toList());
+                answers.get(w.id()),w.answer(),w.explanation() == null ? w.clue() : w.explanation())).toList());
     }
 }
