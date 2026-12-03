@@ -16,7 +16,6 @@ export default function SeguridadScreen() {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [enrollment, setEnrollment] = useState<MfaEnrollment | null>(null);
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,14 +26,11 @@ export default function SeguridadScreen() {
 
   const loadStatus = useCallback(async () => {
     try {
-      setLoading(true);
       setError(null);
       const res = await api.request<MfaStatus>('users/me/mfa');
       setStatus(res);
     } catch (cause) {
       setError(errorMessage(cause));
-    } finally {
-      setLoading(false);
     }
   }, []);
 

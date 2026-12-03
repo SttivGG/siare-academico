@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Appearance, StyleSheet, Text, View } from 'react-native';
 
-import { AppHeader, Badge, Body, Button, Divider, Notice, Panel, Screen } from '@/components/ui/kit';
+import { AppHeader, Badge, Body, Button, Notice, Panel, Screen } from '@/components/ui/kit';
 import { Fonts, space } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
