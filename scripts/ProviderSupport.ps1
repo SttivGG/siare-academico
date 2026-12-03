@@ -170,10 +170,11 @@ function Test-SiareGemini([switch]$Generate) {
     Write-SiareInstallerStatus 'Gemini disponible. Flask verificó el acceso al modelo.'
     if (!$Generate) { return }
     $probe = @'
+import json
 from app.generative.gemini_service import GeminiService
 schema = {"type":"object","properties":{"probe":{"type":"string"}},"required":["probe"]}
 result = GeminiService.from_environment().generate_json(
-    'Return only the requested JSON object.', 'Set probe to the exact string SIARE.', schema)
+    'Return only the requested JSON object.', 'Set probe to the exact string SIARE.', schema, validate=json.loads)
 assert result.get("probe") == "SIARE"
 '@
     try { Invoke-SiareCompose exec -T content-ai python -c $probe | Out-Null }
