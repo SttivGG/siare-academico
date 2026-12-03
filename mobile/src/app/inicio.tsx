@@ -6,6 +6,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useMobileShell } from '@/components/ui/shell-context';
 import { Fonts, space } from '@/constants/theme';
 import { useSession } from '@/features/auth/session';
+import { ProgressDashboard } from '@/features/progress/ProgressDashboard';
 import { useTheme } from '@/hooks/use-theme';
 
 export default function HomeScreen() {
@@ -45,9 +46,11 @@ export default function HomeScreen() {
         <Eyebrow>Un espacio a tu ritmo</Eyebrow>
         <Text style={[styles.noteTitle, { color: theme.text }]}>Fuentes · Aprendizaje · Estudio</Text>
         <Body>
-          Abre una materia para leer documentos, preparar un banco o continuar una actividad dentro de tu cuaderno.
+          Abre una materia para leer tus documentos, generar una actividad o continuar estudiando.
         </Body>
       </Panel>
+
+      <ProgressDashboard />
 
       <View style={styles.toolsSection}>
         <Text style={[styles.sectionTitle, { color: theme.text }]}>Herramientas de tu espacio</Text>
