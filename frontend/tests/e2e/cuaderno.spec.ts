@@ -153,7 +153,14 @@ test('recovery: expiry and older versions are handled without restoring or overw
 
 test('recovery: session expiry preserves a locked copy for the same authenticated account', async ({ page, baseURL }) => {
   const { id, credentials } = await setup(page, baseURL!); await page.goto(`/materias/${id}`); await startNotebookAttempt(page, id, baseURL!); await enable(page); await save(page);
-  await page.context().clearCookies(); page.once('dialog', d => d.accept()); await openNotebookTool(page, 'catalog'); await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(); await expect(page).toHaveURL(/\/login/);
+  if (await page.locator('.catalog-picker').getAttribute('open') === null) await page.locator('.catalog-picker > summary').click();
+  await page.context().clearCookies();
+  page.once('dialog', dialog => dialog.accept());
+  await Promise.race([
+    page.waitForURL(/\/login/),
+    page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click(),
+  ]);
+  await expect(page).toHaveURL(/\/login/);
   expect((await page.request.post('/api/bff/auth/login', { headers: headers(baseURL!), data: { email: credentials.email, password: credentials.password } })).status()).toBe(200); await page.goto(`/materias/${id}`); await unlock(page); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.getByRole('radio', { name: 'cuatro', exact: true })).toBeChecked();
 });
 

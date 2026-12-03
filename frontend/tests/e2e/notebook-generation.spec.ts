@@ -5,6 +5,7 @@ import { chooseTheme } from './navigation';
 import { openNotebookTool } from './notebook';
 
 const name = 'Bases de Datos';
+test.skip(() => Boolean(process.env.E2E_TEST_SCOPE), 'Requiere una instalación con Spring y MongoDB reales.');
 const material = 'Fundamentos de bases de datos relacionales consultas y restricciones en un modelo de datos.pdf';
 const terms = [
   'Una TABLA organiza los datos en filas y columnas.',
