@@ -2926,97 +2926,6 @@
       }
     },
     "/api/v1/subjects/{subjectId}/activities": {
-      "post": {
-        "operationId": "createActivity",
-        "summary": "Generar Quiz o Crucigrama de materia propia",
-        "tags": [
-          "Actividades H3"
-        ],
-        "description": "Bearer SIARE vigente y propiedad de la materia obligatorios. Respuestas privadas no-store.",
-        "responses": {
-          "201": {
-            "description": "Operación completada y durable.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityView"
-                }
-              }
-            },
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado."
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Error400"
-          },
-          "401": {
-            "$ref": "#/components/responses/Error401"
-          },
-          "403": {
-            "$ref": "#/components/responses/Error403"
-          },
-          "404": {
-            "$ref": "#/components/responses/Error404"
-          },
-          "409": {
-            "$ref": "#/components/responses/Error409"
-          },
-          "429": {
-            "$ref": "#/components/responses/Error429"
-          },
-          "500": {
-            "$ref": "#/components/responses/Error500"
-          },
-          "422": {
-            "description": "INSUFFICIENT_CONTENT, UNSUPPORTED_SOURCE o INVALID_CROSSWORD. No se fabrica contenido de sustitución.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Contenido documental no disponible.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "parameters": [
-          {
-            "name": "subjectId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ActivityCreate"
-              }
-            }
-          }
-        }
-      },
       "get": {
         "operationId": "listActivities",
         "summary": "Listar actividades propias con cursor",
@@ -3386,721 +3295,14 @@
         ]
       }
     },
-    "/api/v1/activity-drafts/{draftId}": {
-      "get": {
-        "operationId": "getAcademicDraft",
-        "summary": "Consultar borrador privado propio",
-        "tags": [
-          "Borradores H5-D"
-        ],
-        "description": "Requiere sesión vigente y propiedad del borrador. qualityAppliesToRevision=1 conserva las declaraciones originales. Las revisiones editadas requieren una nueva confirmación humana.",
-        "parameters": [
-          {
-            "name": "draftId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Borrador pendiente de revisión.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/H5PublicDraftView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "INVALID_DRAFT_REQUEST o REVIEW_REQUIRED.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Se requiere sesión vigente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Sin acceso al borrador, materia o documento.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Recurso ausente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "DRAFT_REVISION_CONFLICT, DRAFT_ALREADY_PUBLISHED (fields.activityId), IDEMPOTENCY_CONFLICT, EXTRACTION_CHANGED, TEXT_NOT_READY o SUBJECT_ARCHIVED.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "DRAFT_EXPIRED. Vigencia inicial 24 horas.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "INVALID_DRAFT_CONTENT, INSUFFICIENT_CONTENT, UNSUPPORTED_SOURCE o INVALID_CROSSWORD.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error seguro; transacción MySQL revertida.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "operationId": "reviseAcademicDraft",
-        "summary": "Confirmar una edición con revisión optimista",
-        "tags": [
-          "Borradores H5-D"
-        ],
-        "description": "Implementado en rama H5-D; pendiente de integración y despliegue autorizado. Bearer vigente, propietario y no-store. ML deshabilitado y sin ruta BFF. qualityAppliesToRevision=1 conserva las declaraciones originales; las revisiones editadas requieren revisión humana propia.",
-        "parameters": [
-          {
-            "name": "draftId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Revisión incrementada, validated:false.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/H5PublicDraftView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "INVALID_DRAFT_REQUEST o REVIEW_REQUIRED.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Se requiere sesión vigente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Sin acceso al borrador, materia o documento.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Recurso ausente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "DRAFT_REVISION_CONFLICT, DRAFT_ALREADY_PUBLISHED (fields.activityId), IDEMPOTENCY_CONFLICT, EXTRACTION_CHANGED, TEXT_NOT_READY o SUBJECT_ARCHIVED.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "DRAFT_EXPIRED. Vigencia inicial 24 horas.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "INVALID_DRAFT_CONTENT, INSUFFICIENT_CONTENT, UNSUPPORTED_SOURCE o INVALID_CROSSWORD.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error seguro; transacción MySQL revertida.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "PAYLOAD_TOO_LARGE, máximo 2 MiB UTF-8 observado.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Se requiere application/json.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/H5ReviseDraftRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/activity-drafts/{draftId}/publish": {
-      "post": {
-        "operationId": "publishAcademicDraft",
-        "summary": "Publicar revisión confirmada mediante H3 Abstract Factory",
-        "tags": [
-          "Borradores H5-D"
-        ],
-        "description": "Implementado en rama H5-D; pendiente de integración y despliegue autorizado. Bearer vigente, propietario y no-store. ML deshabilitado y sin ruta BFF. qualityAppliesToRevision=1 conserva las declaraciones originales; las revisiones editadas requieren revisión humana propia.",
-        "parameters": [
-          {
-            "name": "draftId",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "Actividad real creada y borrador publicado en la misma transacción MySQL.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              },
-              "Location": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "/api/v1/activities/{activityId}"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityView"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Recuperación idempotente autorizada de la actividad existente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              },
-              "Location": {
-                "schema": {
-                  "type": "string"
-                },
-                "description": "/api/v1/activities/{activityId}"
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ActivityView"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "INVALID_DRAFT_REQUEST o REVIEW_REQUIRED.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Se requiere sesión vigente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Sin acceso al borrador, materia o documento.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Recurso ausente.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "DRAFT_REVISION_CONFLICT, DRAFT_ALREADY_PUBLISHED (fields.activityId), IDEMPOTENCY_CONFLICT, EXTRACTION_CHANGED, TEXT_NOT_READY o SUBJECT_ARCHIVED.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "DRAFT_EXPIRED. Vigencia inicial 24 horas.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "INVALID_DRAFT_CONTENT, INSUFFICIENT_CONTENT, UNSUPPORTED_SOURCE o INVALID_CROSSWORD.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Error seguro; transacción MySQL revertida.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "413": {
-            "description": "PAYLOAD_TOO_LARGE, máximo 2 MiB UTF-8 observado.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "415": {
-            "description": "Se requiere application/json.",
-            "headers": {
-              "Cache-Control": {
-                "schema": {
-                  "type": "string",
-                  "const": "no-store"
-                },
-                "description": "Contenido privado, incluidos errores."
-              }
-            },
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/H5PublishDraftRequest"
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/subjects/{subjectId}/activity-drafts": {
+    "/api/v1/subjects/{subjectId}/activity-generation": {
       "post": {
         "operationId": "generateAcademicDraft",
-        "summary": "Generar un borrador privado con Gemini",
+        "summary": "Generar y publicar una actividad con IA para la materia propia",
         "tags": [
           "Borradores H5-D"
         ],
-        "description": "Selecciona de uno a cinco documentos propios READY y autoriza el procesamiento externo. Repetir el mismo requestId con los mismos parámetros recupera el borrador persistido. El borrador exige revisión humana y expira en 24 horas.",
+        "description": "Disponible para USER con una sesión válida. Verifica propiedad, procesamiento y autorización persistente de cada documento. Spring valida y publica la actividad antes de responder. Repetir la configuración con el mismo requestId recupera la actividad publicada. La vista previa a la evaluación no contiene soluciones ni citas literales.",
         "parameters": [
           {
             "name": "subjectId",
@@ -4117,31 +3319,64 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/H7GenerateDraftRequest"
+                "$ref": "#/components/schemas/StudentActivityGenerationRequest"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "Borrador privado generado o resultado de la misma solicitud.",
+            "description": "Actividad existente recuperada con la misma solicitud.",
             "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "description": "Contenido privado, incluidos errores."
+              },
               "Location": {
                 "schema": {
                   "type": "string"
-                }
+                },
+                "description": "/api/v1/activities/{activityId}"
               }
             },
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/H5PublicDraftView"
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Actividad validada y publicada. La URL de la actividad se incluye en Location.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "const": "no-store"
+                },
+                "description": "Contenido privado, incluidos errores."
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "/api/v1/activities/{activityId}"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
                 }
               }
             }
           },
           "400": {
-            "description": "Solicitud o autorización de procesamiento inválida.",
+            "description": "Configuración inválida o campos no permitidos.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4151,7 +3386,7 @@
             }
           },
           "401": {
-            "description": "Sesión no válida.",
+            "description": "Se requiere una sesión válida.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4161,7 +3396,7 @@
             }
           },
           "403": {
-            "description": "Materia o documento ajeno.",
+            "description": "El rol, la propiedad o la autorización documental impide generar.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4171,7 +3406,7 @@
             }
           },
           "404": {
-            "description": "Documento desconocido.",
+            "description": "Materia o documento inexistente.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4181,17 +3416,7 @@
             }
           },
           "409": {
-            "description": "Documento pendiente, extracción cambiada o clave reutilizada con otros parámetros.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "Borrador expirado.",
+            "description": "Conflicto de idempotencia, materia archivada o documento cambiado.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4201,7 +3426,7 @@
             }
           },
           "413": {
-            "description": "Límite de entrada superado.",
+            "description": "Solicitud demasiado grande.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4211,7 +3436,7 @@
             }
           },
           "422": {
-            "description": "Evidencia insuficiente o cuadrícula imposible.",
+            "description": "Fuentes insuficientes o cuadrícula inválida.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4221,7 +3446,7 @@
             }
           },
           "429": {
-            "description": "Concurrencia limitada o cuota de Gemini agotada.",
+            "description": "Generación temporalmente ocupada.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4231,7 +3456,7 @@
             }
           },
           "502": {
-            "description": "Respuesta de Gemini inválida.",
+            "description": "La salida no cumple el contrato de generación.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4241,7 +3466,7 @@
             }
           },
           "503": {
-            "description": "Proveedor indisponible.",
+            "description": "Generación temporalmente no disponible.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4251,7 +3476,7 @@
             }
           },
           "504": {
-            "description": "Tiempo de generación agotado.",
+            "description": "La generación superó el plazo. Conserva requestId para reintentar.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4266,6 +3491,115 @@
             "bearer": []
           }
         ]
+      }
+    },
+    "/api/v1/subjects/{subjectId}/activity-generation/{requestId}": {
+      "get": {
+        "summary": "Recuperar la publicación propia por requestId",
+        "tags": [
+          "Actividades"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta autorizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActivityView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Se requiere una sesión válida."
+          },
+          "403": {
+            "description": "Acceso denegado."
+          },
+          "404": {
+            "description": "Recurso no encontrado."
+          }
+        }
+      }
+    },
+    "/api/v1/subjects/{subjectId}/activity-generation/name/{family}": {
+      "get": {
+        "summary": "Consultar el próximo nombre sugerido de la materia propia",
+        "tags": [
+          "Actividades"
+        ],
+        "parameters": [
+          {
+            "name": "subjectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "family",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "QUIZ",
+                "CROSSWORD"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Respuesta autorizada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "title"
+                  ],
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Se requiere una sesión válida."
+          },
+          "403": {
+            "description": "Acceso denegado."
+          },
+          "404": {
+            "description": "Recurso no encontrado."
+          }
+        }
       }
     }
   },
@@ -5871,92 +5205,6 @@
           "topic"
         ]
       },
-      "ActivityBank": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "validated": {
-            "const": true,
-            "type": "boolean",
-            "description": "Declaración del autor de revisión previa; el servidor valida estructura y evidencia, no certifica veracidad factual."
-          },
-          "questions": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/QuizBankQuestion"
-            },
-            "minItems": 0,
-            "maxItems": 50
-          },
-          "words": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CrosswordBankWord"
-            },
-            "minItems": 0,
-            "maxItems": 12
-          }
-        },
-        "required": [
-          "validated"
-        ]
-      },
-      "ActivityCreate": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "QUIZ",
-              "CROSSWORD"
-            ]
-          },
-          "documentId": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "uuid"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "topic": {
-            "type": "string",
-            "maxLength": 100,
-            "minLength": 1
-          },
-          "bank": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ActivityBank"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 50
-          },
-          "gridSize": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 25
-          }
-        },
-        "required": [
-          "type",
-          "topic",
-          "count",
-          "gridSize"
-        ],
-        "description": "Materia propia activa. Quiz: count preguntas del tema; crucigrama: count 2–12 palabras del tema. Sin bank se requiere un documento READY cuyo texto completo sea JSON ActivityBank. Toda entrada documental exige fuente, fragmentIndex y quote verificables. gridSize obligatorio también para Quiz (se ignora allí)."
-      },
       "QuizQuestionView": {
         "type": "object",
         "additionalProperties": false,
@@ -6518,234 +5766,6 @@
         ],
         "description": "Evento durable en outbox MySQL; puerto AttemptEventPublisher. El adaptador HTTP Express aún no está instalado. Contrato propuesto alineado con PR #4, pendiente de aceptación del consumidor. No es endpoint público."
       },
-      "H5PublicDraftView": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "draftId",
-          "subjectId",
-          "documentId",
-          "extractionVersion",
-          "type",
-          "topic",
-          "count",
-          "gridSize",
-          "draftRevision",
-          "expiresAt",
-          "status",
-          "draft",
-          "quality",
-          "qualityAppliesToRevision",
-          "warnings",
-          "generatorVersion"
-        ],
-        "properties": {
-          "draftId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          },
-          "subjectId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          },
-          "documentId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          },
-          "extractionVersion": {
-            "type": "string",
-            "pattern": "^operation:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          },
-          "type": {
-            "enum": [
-              "QUIZ",
-              "CROSSWORD"
-            ]
-          },
-          "topic": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "pattern": "\\S"
-          },
-          "count": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 50
-          },
-          "gridSize": {
-            "type": "integer",
-            "minimum": 5,
-            "maximum": 25
-          },
-          "draftRevision": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483646
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "Z$"
-          },
-          "status": {
-            "const": "AWAITING_REVIEW"
-          },
-          "draft": {
-            "$ref": "#/components/schemas/H5ActivityBankDraft"
-          },
-          "quality": {
-            "$ref": "#/components/schemas/H5Quality"
-          },
-          "qualityAppliesToRevision": {
-            "const": 1
-          },
-          "warnings": {
-            "type": "array",
-            "minItems": 0,
-            "maxItems": 3,
-            "items": {
-              "enum": [
-                "OCR_APPLIED",
-                "PROVENANCE_UNVERIFIED",
-                "ASSOCIATED_FILES_IGNORED"
-              ]
-            },
-            "uniqueItems": true
-          },
-          "generatorVersion": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "pattern": "\\S"
-          },
-          "sources": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "required": [
-                "documentId",
-                "fragmentIndex",
-                "sourceIndex",
-                "reference"
-              ],
-              "properties": {
-                "documentId": {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                "fragmentIndex": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "sourceIndex": {
-                  "type": "integer",
-                  "minimum": 0
-                },
-                "reference": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "allOf": [
-          {
-            "if": {
-              "properties": {
-                "type": {
-                  "const": "CROSSWORD"
-                }
-              },
-              "required": [
-                "type"
-              ]
-            },
-            "then": {
-              "properties": {
-                "count": {
-                  "type": "integer",
-                  "minimum": 2,
-                  "maximum": 12
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "type": {
-                  "const": "QUIZ"
-                }
-              },
-              "required": [
-                "type"
-              ]
-            },
-            "then": {
-              "properties": {
-                "draft": {
-                  "properties": {
-                    "questions": {
-                      "minItems": 1
-                    },
-                    "words": {
-                      "maxItems": 0
-                    }
-                  }
-                }
-              }
-            },
-            "else": {
-              "properties": {
-                "draft": {
-                  "properties": {
-                    "questions": {
-                      "maxItems": 0
-                    },
-                    "words": {
-                      "minItems": 2
-                    }
-                  }
-                }
-              }
-            }
-          }
-        ]
-      },
-      "H5ActivityBankDraft": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "validated",
-          "questions",
-          "words"
-        ],
-        "properties": {
-          "validated": {
-            "const": false
-          },
-          "questions": {
-            "type": "array",
-            "minItems": 0,
-            "maxItems": 50,
-            "items": {
-              "$ref": "#/components/schemas/H5Question"
-            }
-          },
-          "words": {
-            "type": "array",
-            "minItems": 0,
-            "maxItems": 12,
-            "items": {
-              "$ref": "#/components/schemas/H5Word"
-            }
-          }
-        }
-      },
       "H5Question": {
         "type": "object",
         "additionalProperties": false,
@@ -6959,49 +5979,7 @@
           }
         }
       },
-      "H5ReviseDraftRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "draftRevision",
-          "draft"
-        ],
-        "properties": {
-          "draftRevision": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483646
-          },
-          "draft": {
-            "$ref": "#/components/schemas/H5ActivityBankDraft"
-          }
-        }
-      },
-      "H5PublishDraftRequest": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "draftRevision",
-          "reviewConfirmed",
-          "idempotencyKey"
-        ],
-        "properties": {
-          "draftRevision": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 2147483646
-          },
-          "reviewConfirmed": {
-            "const": true
-          },
-          "idempotencyKey": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-          }
-        }
-      },
-      "H7GenerateDraftRequest": {
+      "StudentActivityGenerationRequest": {
         "type": "object",
         "additionalProperties": false,
         "required": [

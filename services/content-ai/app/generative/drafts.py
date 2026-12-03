@@ -16,6 +16,8 @@ la respuesta en la explicación y justifícala con el pasaje. Comprueba que los 
 antes de terminar cada ítem. No inventes citas ni respuestas.
 En Quiz, escribe cuatro opciones distintas, una única respuesta correcta y tres distractores
 plausibles. correctOptionIndex empieza en cero. No repitas preguntas ni conceptos.
+Para resolver ejercicios técnicos, incluye los datos, las condiciones y el código necesarios
+en el enunciado. No hagas referencia a ejemplos, tablas o figuras ausentes del enunciado.
 En Crucigrama, devuelve términos distintos, de 2 letras o más, con pistas independientes
 de la respuesta y al menos una letra de cruce entre los términos para formar un conjunto
 conectado. Limita cada término al tamaño de la cuadrícula. No propongas coordenadas.
@@ -225,6 +227,8 @@ def to_h5(raw, payload, source, required, model):
             output_check(re.fullmatch(r"[A-ZÑ]{2,25}", answer) and len(answer) <= payload["gridSize"],
                          prefix + "answer", "term_fits_grid")
             output_check(not PERSONAL.search(clue), prefix + "clue", "personal_data")
+            clue_words = re.findall(r"[^\W\d_]+(?:-[^\W\d_]+)*", clue)
+            output_check(answer not in map(normalize, clue_words), prefix + "clue", "clue_does_not_reveal_answer")
             key = answer
             key_field = answer_field = "answer"
             candidate = {"id": f"w{i}", "answer": answer, "clue": clue}

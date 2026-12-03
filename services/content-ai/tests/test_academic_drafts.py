@@ -71,6 +71,18 @@ class AcademicDraftTests(unittest.TestCase):
         schema = self.provider.generate_json.call_args.args[2]["properties"]["items"]["items"]
         self.assertEqual(set(schema["required"]), {"fragmentIndex", "quote", "explanation", "answer", "clue"})
 
+    def test_rejects_crossword_clue_that_spells_the_answer(self):
+        self.payload.update(type="CROSSWORD", count=2)
+        self.use_provider_json(json.dumps({"items": [
+            {"fragmentIndex": 0, "quote": "El SOL es una estrella.", "answer": "Sol",
+             "clue": "La estrella se llama Sól.", "explanation": "El SOL es una estrella."},
+            {"fragmentIndex": 0, "quote": "La LUNA es el satélite de la Tierra.", "answer": "Luna",
+             "clue": "Satélite natural de nuestro planeta", "explanation": "La LUNA es nuestro satélite."},
+        ]}))
+        response = self.submit()
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json["code"], "GEMINI_INVALID_CONTENT")
+
     def test_rejects_malformed_and_unsupported_generated_items(self):
         bad = [
             '{"items":[],"items":[]}',

@@ -2,6 +2,7 @@ package com.siare.core.application.port.in;
 import com.siare.core.domain.activity.*;
 import java.util.*;
 public interface ActivityUseCase {
+    /** Internal authoring operation. Student generation goes through the validated H5 publication flow. */
     SavedActivity create(UUID owner,UUID subject,ActivityFamily family,UUID document,String topic,ActivityBank bank,int count,int gridSize);
     SavedActivity publishReviewedBank(UUID owner,UUID subject,ActivityFamily family,UUID document,String topic,ActivityBank bank,int count,int gridSize);
     SavedActivity publishReviewedBank(UUID owner,UUID subject,ActivityFamily family,UUID document,String topic,ActivityBank bank,int count,int gridSize,String title);

@@ -21,8 +21,9 @@ const toolTitles = {
 };
 
 export function SubjectWorkspace({ id }: { id: string }) {
-  const { state, controller } = useAcademic(id);
+  const { state, controller, canGenerate } = useAcademic(id);
   const document = state.source;
+  useEffect(() => { if (!canGenerate && state.tool === "generate") controller.show("catalog"); }, [canGenerate, controller, state.tool]);
   const [focusedTool, setFocusedTool] = useState<typeof state.tool | null>(null);
   const [subject, setSubject] = useState<Subject | null>(null);
   const [error, setError] = useState("");
@@ -82,7 +83,7 @@ export function SubjectWorkspace({ id }: { id: string }) {
         <h2 id="practice-title"><Icon name="study" /> Practica a tu ritmo</h2>
         <p id="practice-hint" className="hint">{subject.archived ? "Consulta tus actividades guardadas." : "Elige el material para tu próxima práctica."}</p>
         <nav className={styles.practiceActions} aria-label="Herramientas de práctica">
-          {!subject.archived && <button type="button" className={`button primary ${styles.practicePrimary}`} aria-pressed={state.tool === "generate"}
+          {canGenerate && !subject.archived && <button type="button" className={`button primary ${styles.practicePrimary}`} aria-pressed={state.tool === "generate"}
             aria-describedby="practice-hint" onClick={() => show("generate")}>
             Generar <Icon name="spark" />
           </button>}

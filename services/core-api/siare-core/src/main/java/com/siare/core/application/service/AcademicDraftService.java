@@ -2,10 +2,12 @@ package com.siare.core.application.service;
 
 import com.siare.core.application.port.in.*;
 import com.siare.core.application.port.out.*;
+import com.siare.core.application.port.out.AcademicDraftRepository.PublicationMode;
 import com.siare.core.domain.activity.ActivityBank;
 import com.siare.core.domain.activity.ActivityException;
 import com.siare.core.domain.activity.ActivityFamily;
 import com.siare.core.domain.activity.GenerationRequest;
+import com.siare.core.domain.activity.SavedActivity;
 import com.siare.core.domain.draft.*;
 import com.siare.core.domain.draft.AcademicDraft.*;
 import java.nio.charset.StandardCharsets;
@@ -13,7 +15,7 @@ import java.security.*;
 import java.time.*;
 import java.util.*;
 
-public final class AcademicDraftService implements AcademicDraftUseCase {
+public final class AcademicDraftService implements AcademicDraftUseCase, StudentActivityGenerationUseCase {
     private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(AcademicDraftService.class);
     private final GenerateAcademicDraftService generation;
     private final AcademicDraftRepository drafts;
@@ -42,31 +44,64 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
         });
     }
     @Override public View generate(UUID owner, UUID subject, Generation input) {
-        var activeSubject = generation.authorize(owner, subject);
+        return prepare(owner, subject, input, PublicationMode.HUMAN_REVIEW, draft -> {
+            available(draft);
+            return view(draft);
+        });
+    }
+
+    @Override public Publication generateAndPublish(UUID owner, UUID subject, Generation input) {
+        generation.requireStudent(owner);
+        return prepare(owner, subject, input, PublicationMode.AUTOMATIC, draft -> {
+            if (draft.activityId() != null) return new Publication(activities.get(owner, draft.activityId()), true);
+            // An older, unchanged generation can be recovered with the same request and consecutive number.
+            if (draft.revision() != 1) throw failure(409, "GENERATION_RESTART_REQUIRED");
+            return publishValidated(draft, draft.id(), publicationFingerprint(draft.id(), draft.revision(), PublicationMode.AUTOMATIC),
+                    PublicationMode.AUTOMATIC);
+        });
+    }
+
+    @Override public SavedActivity publishedActivity(UUID owner, UUID subject, UUID id) {
+        generation.requireStudent(owner);
+        var draft = owned(owner, id, false);
+        if (!subject.equals(draft.subject()) || draft.activityId() == null) throw failure(404, "NOT_FOUND");
+        return activities.get(owner, draft.activityId());
+    }
+
+    @Override public String suggestedActivityTitle(UUID owner, UUID subject, ActivityFamily family) {
+        generation.requireStudent(owner);
+        return suggestedTitle(owner, subject, family);
+    }
+
+    private <T> T prepare(UUID owner, UUID subject, Generation input, PublicationMode mode,
+            java.util.function.Function<StoredAcademicDraft, T> finish) {
         generation.validateInput(input);
         var previous = drafts.find(input.requestId(), false);
-        if (previous.isPresent()) return replay(owner, subject, input, previous.get());
+        if (previous.isPresent()) return finishExisting(owner, subject, input, mode, finish);
+        var activeSubject = generation.authorize(owner, subject);
         try (var lease = generation.admit(owner)) {
-            previous = drafts.find(input.requestId(), false);
-            if (previous.isPresent()) return replay(owner, subject, input, previous.get());
+            if (drafts.find(input.requestId(), false).isPresent())
+                return finishExisting(owner, subject, input, mode, finish);
             var selection = generation.select(owner, subject, input);
             var captured = generation.capture(owner, subject, selection, input.requestId());
             var response = generation.generate(owner, input.documentIds(), captured.request());
-            try { preview(subject, selection, response.draft(), captured.sources()); }
-            catch (ActivityException ex) {
-                LOG.warn("draft_preview requestId={} code={}", input.requestId(), ex.code());
-                if ("INVALID_CROSSWORD".equals(ex.code())) throw ex;
-                throw DraftGenerationException.invalidContract();
+            if (mode == PublicationMode.HUMAN_REVIEW) {
+                try { preview(subject, selection, response.draft(), captured.sources()); }
+                catch (ActivityException ex) {
+                    LOG.warn("draft_preview requestId={} code={}", input.requestId(), ex.code());
+                    if ("INVALID_CROSSWORD".equals(ex.code())) throw ex;
+                    throw DraftGenerationException.invalidContract();
+                }
             }
             var now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
             var draft = new StoredAcademicDraft(input.requestId(), owner, subject, selection, captured.fingerprint(),
                     response, 1, now, now, now.plus(Duration.ofHours(24)), null, null, null);
             return tx.required(() -> {
-                generation.lockIdentity(owner);
+                lockActor(owner, mode);
                 if (!drafts.lockActiveSubject(owner, subject)) throw failure(409, "SUBJECT_ARCHIVED");
                 var existing = drafts.find(input.requestId(), true);
-                if (existing.isPresent()) return replay(owner, subject, input, existing.get());
-                currentSources(draft);
+                if (existing.isPresent()) return finish.apply(match(owner, subject, input, existing.get()));
+                if (mode == PublicationMode.HUMAN_REVIEW) currentSources(draft);
                 var named = draft;
                 if (input.usesAutomaticNaming()) {
                     long number = drafts.allocateNumber(subject, input.type());
@@ -74,11 +109,29 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
                     named = draft.named(title, input.title());
                 }
                 drafts.insert(named);
-                return view(named);
+                return finish.apply(named);
             });
         }
     }
-    private View replay(UUID owner, UUID subject, Generation input, StoredAcademicDraft draft) {
+
+    private <T> T finishExisting(UUID owner, UUID subject, Generation input, PublicationMode mode,
+            java.util.function.Function<StoredAcademicDraft, T> finish) {
+        return tx.required(() -> {
+            lockActor(owner, mode);
+            boolean active = drafts.lockActiveSubject(owner, subject);
+            var draft = match(owner, subject, input, drafts.find(input.requestId(), true).orElseThrow());
+            if (!active && (mode == PublicationMode.HUMAN_REVIEW || draft.activityId() == null))
+                throw failure(409, "SUBJECT_ARCHIVED");
+            return finish.apply(draft);
+        });
+    }
+
+    private void lockActor(UUID owner, PublicationMode mode) {
+        if (mode == PublicationMode.AUTOMATIC) generation.lockStudent(owner);
+        else generation.lockIdentity(owner);
+    }
+
+    private StoredAcademicDraft match(UUID owner, UUID subject, Generation input, StoredAcademicDraft draft) {
         if (!owner.equals(draft.owner()) || !subject.equals(draft.subject())) throw failure(409, "IDEMPOTENCY_CONFLICT");
         var selection = draft.selection();
         if (!selection.documents().stream().map(DocumentSelection::documentId).toList().equals(input.documentIds())
@@ -87,8 +140,7 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
                 || (draft.displayTitle() != null) != input.usesAutomaticNaming()
                 || !Objects.equals(draft.requestedTitle(), input.title()))
             throw failure(409, "IDEMPOTENCY_CONFLICT");
-        available(draft);
-        return view(draft);
+        return draft;
     }
     @Override public String suggestedTitle(UUID owner, UUID subject, ActivityFamily family) {
         var activeSubject = generation.authorize(owner, subject);
@@ -117,7 +169,7 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
         var initial = owned(owner, id, false);
         if (!Boolean.TRUE.equals(confirmed)) throw failure(400, "REVIEW_REQUIRED");
         if (key == null) throw failure(400, "INVALID_DRAFT_REQUEST");
-        String fingerprint = publicationFingerprint(id, expected);
+        String fingerprint = publicationFingerprint(id, expected, PublicationMode.HUMAN_REVIEW);
         return tx.required(() -> {
             // Lock order is identity, subject, draft; same identity order as account mutations.
             generation.lockIdentity(owner);
@@ -129,23 +181,34 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
                 return new Publication(activities.get(owner, d.activityId()), true);
             }
             if (!active) throw failure(409, "SUBJECT_ARCHIVED");
-            available(d); expected(d, expected);
-            var snapshot = currentSources(d);
-            validate(snapshot.request(), d.response().draft());
-            var s = d.selection();
-            String topic = d.displayTitle() == null ? s.topic() : generation.academicTopic(s);
-            var bank = toBank(d.response().draft(), snapshot.sources(), topic);
-            var saved = snapshot.sources().isEmpty()
-                    ? activities.create(owner, d.subject(), s.type(), s.documentId(), s.topic(), bank, s.count(), s.gridSize())
-                    : activities.publishReviewedBank(owner, d.subject(), s.type(), s.documentId(), topic, bank, s.count(), s.gridSize(),
-                            d.displayTitle() == null ? topic : d.displayTitle());
-            // Mongo cannot enlist in this MySQL transaction. Detect observed changes and roll back H3.
-            currentSources(d); available(d);
-            if (!drafts.markPublished(id, expected, key, fingerprint, saved.activityId(), clock.instant()))
-                throw failure(409, "DRAFT_REVISION_CONFLICT");
-            return new Publication(saved, false);
+            expected(d, expected);
+            return publishValidated(d, key, fingerprint, PublicationMode.HUMAN_REVIEW);
         });
     }
+
+    private Publication publishValidated(StoredAcademicDraft draft, UUID key, String fingerprint, PublicationMode mode) {
+        available(draft);
+        var selection = draft.selection();
+        if (mode == PublicationMode.AUTOMATIC) generation.requirePermissionsFor(draft.owner(), selection);
+        var snapshot = currentSources(draft);
+        var content = draft.response().draft();
+        validate(snapshot.request(), content);
+        if (mode == PublicationMode.AUTOMATIC) DraftEvidence.automaticQuality(content);
+        String topic = draft.displayTitle() == null ? selection.topic() : generation.academicTopic(selection);
+        var bank = toBank(content, snapshot.sources(), topic);
+        var saved = snapshot.sources().isEmpty()
+                ? activities.create(draft.owner(), draft.subject(), selection.type(), selection.documentId(), topic, bank, selection.count(), selection.gridSize())
+                : activities.publishReviewedBank(draft.owner(), draft.subject(), selection.type(), selection.documentId(), topic, bank,
+                        selection.count(), selection.gridSize(), draft.displayTitle() == null ? topic : draft.displayTitle());
+        // Mongo cannot enlist in MySQL. Recheck the observed extraction and consent before committing both H5 and H3.
+        currentSources(draft);
+        if (mode == PublicationMode.AUTOMATIC) generation.requirePermissionsFor(draft.owner(), selection);
+        available(draft);
+        if (!drafts.markPublished(draft.id(), draft.revision(), key, fingerprint, saved.activityId(), clock.instant(), mode))
+            throw failure(409, "DRAFT_REVISION_CONFLICT");
+        return new Publication(saved, false);
+    }
+
     private StoredAcademicDraft owned(UUID owner, UUID id, boolean lock) {
         if (owner == null) throw failure(401, "UNAUTHORIZED");
         var d = drafts.find(id, lock).orElseThrow(() -> failure(404, "NOT_FOUND"));
@@ -215,10 +278,10 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
     private ActivityBank toBank(Bank draft, List<DocumentReference> sources, String topic) {
         return new ActivityBank(true, draft.questions().stream().map(q -> new ActivityBank.Question(q.id(), q.prompt(),
                 q.options().stream().map(o -> new ActivityBank.Option(o.id(), o.text())).toList(), q.correctOptionId(), topic, source(q.source(), sources), q.explanation())).toList(),
-                draft.words().stream().map(w -> new ActivityBank.Word(w.id(), w.answer(), w.clue(), topic, source(w.source(), sources))).toList());
+                draft.words().stream().map(w -> new ActivityBank.Word(w.id(), w.answer(), w.clue(), topic, source(w.source(), sources), w.explanation())).toList());
     }
-    private String publicationFingerprint(UUID id, int revision) {
-        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((id + ":" + revision + ":true").getBytes(StandardCharsets.UTF_8))); }
+    private String publicationFingerprint(UUID id, int revision, PublicationMode mode) {
+        try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((id + ":" + revision + ":" + (mode == PublicationMode.HUMAN_REVIEW ? "true" : mode.name())).getBytes(StandardCharsets.UTF_8))); }
         catch (NoSuchAlgorithmException ex) { throw new IllegalStateException("Publication fingerprint unavailable"); }
     }
 }

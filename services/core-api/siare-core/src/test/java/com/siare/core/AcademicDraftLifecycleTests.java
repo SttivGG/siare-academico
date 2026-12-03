@@ -49,6 +49,7 @@ class AcademicDraftLifecycleTests {
         }
     }
     @Autowired AcademicDraftUseCase production;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean AcademicDraftGenerator provider;
     @Autowired AcademicDraftRepository drafts;
     @Autowired ActivityUseCase activities;
     @Autowired IdentityRepository identities;
@@ -79,6 +80,7 @@ class AcademicDraftLifecycleTests {
         subject = subjects.create(owner, "H5D pruebas", null).id();
         token = sessions.open(owner).accessToken(); foreignToken = sessions.open(foreign).accessToken();
         fixture("quiz");
+        when(provider.generate(any())).thenThrow(new DraftGenerationException(503, "GENERATION_DISABLED"));
         var generation = new GenerateAcademicDraftService(identities, subjects, documents, AcademicDraftContractTests::echo, new DraftAdmission(clock));
         service = new AcademicDraftService(generation, drafts, activities, tx, clock);
     }
@@ -115,17 +117,19 @@ class AcademicDraftLifecycleTests {
         assertThat(stored.expiresAt()).isEqualTo(stored.createdAt().plus(Duration.ofHours(24)));
         assertThat(stored.extractionFingerprint()).hasSize(64);
         assertThat(db.queryForObject("SELECT private_response_json FROM academic_drafts WHERE id=?", String.class, view.draftId().toString())).doesNotContain("UNSELECTED_PRIVATE_TEXT");
-        mvc.perform(get(path(view.draftId())).header("Authorization", "Bearer " + token)).andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.draft.validated").value(false))
-                .andExpect(jsonPath("$.ownerId").doesNotExist()).andExpect(jsonPath("$.extractionFingerprint").doesNotExist());
+        mvc.perform(get(path(view.draftId())).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store")).andExpect(jsonPath("$.draft").doesNotExist());
         assertThat(view.toString() + stored.toString() + view.draft().toString()).doesNotContain(view.draft().questions().getFirst().explanation());
     }
     @Test void editIncrementsRevisionAndDoesNotReattributeMlQuality() throws Exception {
         var original = create(); var bank = edited(original.draft());
         mvc.perform(put(path(original.draftId())).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("draftRevision", 1, "draft", bank))))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.draftRevision").value(2))
-                .andExpect(jsonPath("$.qualityAppliesToRevision").value(1)).andExpect(jsonPath("$.draft.validated").value(false));
+                .andExpect(status().isForbidden());
+        var revised = service.revise(owner, original.draftId(), 1, bank);
+        assertThat(revised.draftRevision()).isEqualTo(2);
+        assertThat(revised.qualityAppliesToRevision()).isEqualTo(1);
+        assertThat(revised.draft().validated()).isFalse();
         code(() -> service.revise(owner, original.draftId(), 1, bank), "DRAFT_REVISION_CONFLICT");
         assertThat(service.get(owner, original.draftId()).draft()).isEqualTo(bank);
         var key = UUID.randomUUID();
@@ -135,20 +139,19 @@ class AcademicDraftLifecycleTests {
     @ParameterizedTest @ValueSource(strings={"quiz", "crossword"})
     void publishesThroughRealH3AndReplaysAfterLostResponseWithoutLeakingSolutions(String family) throws Exception {
         fixture(family); var view = create(); var key = UUID.randomUUID();
-        String body = publishBody(1, key);
-        var first = mvc.perform(post(path(view.draftId()) + "/publish").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isCreated()).andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
-        var retry = mvc.perform(post(path(view.draftId()) + "/publish").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
-                .andExpect(status().isOk()).andReturn().getResponse();
-        assertThat(retry.getContentAsString()).isEqualTo(first.getContentAsString()); assertThat(retry.getHeader("Location")).isEqualTo(first.getHeader("Location"));
-        assertThat(first.getContentAsString()).doesNotContain("correctOptionId", "explanation", "quote", "placements", "answer");
+        var first = service.publish(owner, view.draftId(), 1, true, key);
+        var retry = service.publish(owner, view.draftId(), 1, true, key);
+        assertThat(first.replayed()).isFalse();
+        assertThat(retry.replayed()).isTrue();
+        assertThat(retry.activity()).isEqualTo(first.activity());
+        String body = json.writeValueAsString(ActivityViews.view(first.activity()));
+        assertThat(body).doesNotContain("correctOptionId", "explanation", "quote", "placements", "answer");
         var stored = drafts.find(view.draftId(), false).orElseThrow();
         assertThat(activities.get(owner, stored.activityId()).content().family()).isEqualTo(fixture.type());
         var answers = new HashMap<String,String>();
         view.draft().questions().forEach(q -> answers.put(q.id(), q.correctOptionId())); view.draft().words().forEach(w -> answers.put(w.id(), w.answer()));
         assertThat(activities.submit(owner, stored.activityId(), UUID.randomUUID(), answers, 1).score()).isEqualTo(1);
-        mvc.perform(get(path(view.draftId())).header("Authorization", "Bearer " + token)).andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("DRAFT_ALREADY_PUBLISHED")).andExpect(jsonPath("$.fields.activityId").value(stored.activityId().toString()));
+        mvc.perform(get(path(view.draftId())).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden()).andExpect(jsonPath("$.fields.activityId").doesNotExist());
         code(() -> service.revise(owner, view.draftId(), 1, view.draft()), "DRAFT_ALREADY_PUBLISHED");
         code(() -> service.publish(owner, view.draftId(), 1, true, UUID.randomUUID()), "DRAFT_ALREADY_PUBLISHED");
         code(() -> service.publish(owner, view.draftId(), 2, true, key), "IDEMPOTENCY_CONFLICT");
@@ -209,9 +212,8 @@ class AcademicDraftLifecycleTests {
         code(() -> service.revise(owner, view.draftId(), 1, view.draft()), "DRAFT_EXPIRED");
         code(() -> service.publish(owner, view.draftId(), 1, true, key), "DRAFT_EXPIRED");
         clock.now = start;
-        for (String confirmation : List.of("false", "null")) mvc.perform(post(path(view.draftId()) + "/publish").header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON).content("{\"draftRevision\":1,\"reviewConfirmed\":" + confirmation + ",\"idempotencyKey\":\"" + key + "\"}"))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REVIEW_REQUIRED"));
+        code(() -> service.publish(owner, view.draftId(), 1, false, key), "REVIEW_REQUIRED");
+        code(() -> service.publish(owner, view.draftId(), 1, null, key), "REVIEW_REQUIRED");
         subjects.archive(owner, subject); code(() -> service.publish(owner, view.draftId(), 1, true, key), "SUBJECT_ARCHIVED");
     }
     @Test void foreignUsersAnonymousAndDisabledIdentityCannotReadEditPublishOrReplay() throws Exception {
@@ -237,16 +239,16 @@ class AcademicDraftLifecycleTests {
         code(() -> service.revise(owner, view.draftId(), 1, new Bank(false, List.of(new Question(q.id(), q.prompt(), q.options(), "missing", q.topic(), q.source(), q.explanation())), List.of())), "INVALID_DRAFT_CONTENT");
         for (String field : List.of("ownerId", "quality", "generatorVersion", "score")) mvc.perform(put(path(view.draftId())).header("Authorization", "Bearer " + token)
                 .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("draftRevision", 1, "draft", view.draft(), field, "forged"))))
-                .andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
+                .andExpect(status().isForbidden()).andExpect(header().string("Cache-Control", "no-store"));
         assertThat(service.get(owner, view.draftId()).draftRevision()).isEqualTo(1);
     }
     @Test void unconfiguredGeneratorRejectsGenerationAndCreationDoesNotAcceptPrivateFields() throws Exception {
         code(() -> production.create(owner, subject, selection()), "GENERATION_DISABLED");
-        mvc.perform(post("/api/v1/subjects/" + subject + "/activity-drafts").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post("/api/v1/subjects/" + subject + "/activity-generation").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(selection()))).andExpect(status().isBadRequest());
         var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId()), fixture.type(), fixture.topic(), fixture.count(), fixture.gridSize(), true);
-        mvc.perform(post("/api/v1/subjects/" + subject + "/activity-drafts").header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(input)))
+        mvc.perform(post("/api/v1/subjects/" + subject + "/activity-generation").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(generationBody(input)))
                 .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("GENERATION_DISABLED"))
                 .andExpect(header().string("Cache-Control", "no-store"));
     }
@@ -310,7 +312,7 @@ class AcademicDraftLifecycleTests {
         var ids = List.of(fixture.documentId());
         var custom = new Generation(key, ids, ActivityFamily.QUIZ, null, 1, null, null, "Mi repaso");
         String suggested = "H5D pruebas - Quiz ";
-        String namePath = "/api/v1/subjects/" + subject + "/activity-drafts/name/QUIZ";
+        String namePath = "/api/v1/subjects/" + subject + "/activity-generation/name/QUIZ";
         mvc.perform(get(namePath).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.title").value(suggested + "1"));
         var draft = service.generate(owner, subject, custom);
@@ -394,19 +396,138 @@ class AcademicDraftLifecycleTests {
         assertThat(drafts.find(view.draftId(), false).orElseThrow().publicationKey()).isNull();
         assertThat(db.queryForObject("SELECT COUNT(*) FROM academic_activities WHERE subject_id=?", Integer.class, subject.toString())).isZero();
     }
-    @Test void publicWireRejectsMissingFieldsDuplicateKeysCoercionAndOversizedBodies() throws Exception {
-        var view = create(); var key = UUID.randomUUID();
-        String good = json.writeValueAsString(Map.of("draftRevision", 1, "draft", view.draft()));
-        for (String bad : List.of(good.replace("\"validated\":false,", ""), good.replace("\"draftRevision\":1", "\"draftRevision\":\"1\""),
-                good.replace("\"draftRevision\":1", "\"draftRevision\":1,\"draftRevision\":1"), good.replace("\"fragmentIndex\":0", "\"fragmentIndex\":null"),
-                good + " {}")) mvc.perform(put(path(view.draftId())).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(bad))
-                .andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
-        mvc.perform(put(path(view.draftId())).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(" ".repeat(2*1024*1024+1))).andExpect(status().isPayloadTooLarge());
-        mvc.perform(post(path(view.draftId()) + "/publish").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(publishBody(1, key).replace("\"reviewConfirmed\":true", "\"reviewConfirmed\":\"true\"")))
-                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("REVIEW_REQUIRED"));
-        assertThat(service.get(owner, view.draftId()).draftRevision()).isEqualTo(1);
+    @Test void publicWireRejectsForgedAuthoritiesSolutionsDuplicateKeysAndOversizedBodies() throws Exception {
+        var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId()), fixture.type(), fixture.topic(), 1, 15, true);
+        String good = generationBody(input);
+        for (String bad : List.of(good.replace("\"count\":1", "\"count\":\"1\""),
+                good.replace("\"count\":1", "\"count\":1,\"count\":1"),
+                good.replace("\"count\":1", "\"count\":1,\"ownerId\":\"" + foreign + "\""),
+                good.replace("\"count\":1", "\"count\":1,\"correctOptionIndex\":0"),
+                good.replace("\"count\":1", "\"count\":1,\"reviewConfirmed\":true"), good + " {}")) {
+            mvc.perform(post(generationPath()).header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).content(bad))
+                    .andExpect(status().isBadRequest()).andExpect(header().string("Cache-Control", "no-store"));
+        }
+        mvc.perform(post(generationPath()).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content(" ".repeat(16_385))).andExpect(status().isPayloadTooLarge());
+        verifyNoInteractions(provider);
+    }
+
+    private String generationBody(Generation input) {
+        var body = new HashMap<String, Object>(Map.of("requestId", input.requestId(), "documentIds", input.documentIds(),
+                "type", input.type(), "count", input.count()));
+        if (input.title() != null) body.put("title", input.title());
+        return json.writeValueAsString(body);
+    }
+
+    private String generationPath() { return "/api/v1/subjects/" + subject + "/activity-generation"; }
+
+    @ParameterizedTest @ValueSource(ints={5, 10, 15, 0})
+    void studentDirectGenerationPublishesEvaluatesAndReplaysWithoutReturningTheBank(int count) throws Exception {
+        if (count == 0) fixture("crossword");
+        var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId()), fixture.type(), null,
+                count == 0 ? fixture.count() : count, null, null, null);
+        doAnswer(call -> completeResponse(call.getArgument(0))).when(provider).generate(any());
+        String body = generationBody(input);
+        String receipt = generationPath() + "/" + input.requestId();
+        mvc.perform(get(receipt).header("Authorization", "Bearer " + token)).andExpect(status().isNotFound());
+
+        var first = mvc.perform(post(generationPath()).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store")).andReturn().getResponse();
+        String resultBody = first.getContentAsString();
+        var view = json.readTree(resultBody);
+        var id = UUID.fromString(view.path("activityId").asText());
+        assertThat(view.at(count == 0 ? "/content/clues" : "/content/questions").size()).isEqualTo(input.count());
+        assertThat(resultBody).doesNotContain("correctOptionId", "correctOptionIndex", "explanation", "quote", "placements", "answer", "draft");
+        assertThat(view.path("title").asText()).isEqualTo("H5D pruebas - " + (count == 0 ? "Crucigrama 1" : "Quiz 1"));
+
+        mvc.perform(post(generationPath()).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk())
+                .andExpect(content().json(resultBody));
+        mvc.perform(get(receipt).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(content().json(resultBody));
+        mvc.perform(get(receipt).header("Authorization", "Bearer " + foreignToken)).andExpect(status().isForbidden());
+        mvc.perform(get(first.getHeader("Location") + "/submissions/" + UUID.randomUUID())
+                .header("Authorization", "Bearer " + token)).andExpect(status().isNotFound());
+        for (var operation : List.of(get(path(input.requestId())), put(path(input.requestId())),
+                post(path(input.requestId()) + "/publish"), post(generationPath().replace("activity-generation", "activity-drafts")),
+                post(generationPath().replace("activity-generation", "activities")))) {
+            mvc.perform(operation.header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isForbidden());
+        }
+        assertThat(db.queryForObject("SELECT publication_mode FROM academic_drafts WHERE id=?", String.class, input.requestId().toString())).isEqualTo("AUTOMATIC");
+        assertThat(db.queryForObject("SELECT review_confirmed FROM academic_drafts WHERE id=?", Boolean.class, input.requestId().toString())).isFalse();
+        assertThat(activities.list(owner, subject, null, 20)).hasSize(1);
+        verify(provider, times(1)).generate(any());
+
+        var bank = drafts.find(input.requestId(), false).orElseThrow().response().draft();
+        var answers = new HashMap<String, String>();
+        bank.questions().forEach(q -> answers.put(q.id(), q.correctOptionId()));
+        bank.words().forEach(w -> answers.put(w.id(), w.answer()));
+        String attemptBody = json.writeValueAsString(Map.of("answers", answers, "idempotencyKey", UUID.randomUUID(), "durationMs", 2000));
+        var result = mvc.perform(post(first.getHeader("Location") + "/submissions").header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(attemptBody)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.percentage").value(100)).andExpect(jsonPath("$.items[0].expected").isString())
+                .andReturn().getResponse().getContentAsString();
+        var evaluation = json.readTree(result);
+        assertThat(evaluation.path("items").get(0).path("rationale").asText()).containsIgnoringCase(count == 0 ? "fuente identifica" : "Sol");
+        assertThat(activities.result(owner, id, UUID.fromString(evaluation.path("attemptId").asText())).percentage()).isEqualTo(100);
+    }
+
+    @Test void invalidOutputAndTimeoutDoNotPublishOrConsumeNumberAndTheSameRequestRecovers() throws Exception {
+        var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId()), fixture.type(), null, 5, null, null, "Repaso propio");
+        doAnswer(call -> echo(call.getArgument(0)))
+                .doThrow(new DraftGenerationException(504, "GENERATION_TIMEOUT"))
+                .doAnswer(call -> completeResponse(call.getArgument(0))).when(provider).generate(any());
+        var post = post(generationPath()).header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON).content(generationBody(input));
+        mvc.perform(post).andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("GENERATOR_CONTRACT_INVALID"));
+        mvc.perform(post).andExpect(status().isGatewayTimeout()).andExpect(jsonPath("$.code").value("GENERATION_TIMEOUT"));
+        assertThat(drafts.find(input.requestId(), false)).isEmpty();
+        assertThat(activities.list(owner, subject, null, 20)).isEmpty();
+        assertThat(service.suggestedTitle(owner, subject, ActivityFamily.QUIZ)).endsWith("Quiz 1");
+        mvc.perform(post).andExpect(status().isCreated()).andExpect(jsonPath("$.title").value("Repaso propio"));
+        mvc.perform(post).andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Repaso propio"));
+        assertThat(service.suggestedTitle(owner, subject, ActivityFamily.QUIZ)).endsWith("Quiz 2");
+        verify(provider, times(3)).generate(argThat(request -> request.requestId().equals(input.requestId())));
+    }
+
+    @Test void administrativeRolesHaveNoStudentGenerationOrDraftAccess() throws Exception {
+        var privateDraft = create();
+        var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId()), fixture.type(), null, 5, null, null, null);
+        var role = db.queryForObject("SELECT role_name FROM user_access WHERE user_id=?", String.class, owner.toString());
+        assertThat(role).isEqualTo("USER");
+        var now = Instant.now().minusSeconds(1);
+        // Synthetic privileged fixture exercises Spring after the existing MFA/session validation.
+        db.update("INSERT INTO mfa_credentials(user_id,active_secret) VALUES (?,?)", owner.toString(), "synthetic-test-factor");
+        db.update("UPDATE user_sessions SET authentication_level='MFA',mfa_verified_at=?,mfa_expires_at=? WHERE user_id=?",
+                java.sql.Timestamp.from(now), java.sql.Timestamp.from(now.plusSeconds(60)), owner.toString());
+        for (String elevated : List.of("ADMIN", "SUPERADMIN")) {
+            db.update("UPDATE user_access SET role_name=? WHERE user_id=?", elevated, owner.toString());
+            code(() -> service.generateAndPublish(owner, subject, input), "FORBIDDEN");
+            mvc.perform(get(path(privateDraft.draftId())).header("Authorization", "Bearer " + token))
+                    .andExpect(status().isForbidden());
+            mvc.perform(post(generationPath()).header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).content(generationBody(input)))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/v1/admin/overview").header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk());
+        }
+        verifyNoInteractions(provider);
+    }
+
+    private static Response completeResponse(Request request) {
+        var original = echo(request);
+        if (request.type() == ActivityFamily.CROSSWORD) return original;
+        var template = original.draft().questions().getFirst();
+        var questions = java.util.stream.IntStream.rangeClosed(1, request.count())
+                .mapToObj(number -> new Question("q" + number, template.prompt() + " Caso " + number,
+                        template.options(), template.correctOptionId(), template.topic(), template.source(), template.explanation()))
+                .toList();
+        return new Response(original.schemaVersion(), original.requestId(), original.documentId(), original.extractionVersion(),
+                original.type(), original.topic(), original.count(), original.status(), original.generatorVersion(),
+                new Bank(false, questions, List.of()), original.warnings(), original.quality());
     }
     @Test void recordsCommittedDraftsForSecondJvmAndDatabaseRestart() throws Exception {
         String directory = System.getenv("H5D_TEST_EVIDENCE_DIR");
@@ -420,12 +541,13 @@ class AcademicDraftLifecycleTests {
     @Test void privateSolutionsCitationsBearerAndRejectedCredentialsStayOutOfLogs(CapturedOutput output) throws Exception {
         var view = create(); var q = view.draft().questions().getFirst(); String secret = "H5D_PRIVATE_SENTINEL_FOR_LOG_TEST";
         var bank = new Bank(false, List.of(new Question(q.id(), q.prompt(), q.options(), q.correctOptionId(), q.topic(), q.source(), secret)), List.of());
+        service.revise(owner, view.draftId(), 1, bank);
         mvc.perform(put(path(view.draftId())).header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("draftRevision", 1, "draft", bank)))).andExpect(status().isOk());
-        mvc.perform(get(path(view.draftId())).header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+                .content(json.writeValueAsString(Map.of("draftRevision", 1, "draft", bank)))).andExpect(status().isForbidden());
+        mvc.perform(get(path(view.draftId())).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
         mvc.perform(post(path(view.draftId()) + "/publish").header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(Map.of("draftRevision", 2, "reviewConfirmed", true, "idempotencyKey", UUID.randomUUID(), "serviceToken", secret))))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
         assertThat(output.getAll()).doesNotContain(secret, q.source().quote(), token);
     }
 }

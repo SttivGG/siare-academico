@@ -198,6 +198,25 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
         if (found.archived()) throw new DraftGenerationException(409, "SUBJECT_ARCHIVED");
         return found;
     }
+    public void requireStudent(UUID owner) {
+        requireStudent(owner, false);
+    }
+
+    public void lockStudent(UUID owner) {
+        requireStudent(owner, true);
+    }
+
+    private void requireStudent(UUID owner, boolean lock) {
+        if (owner == null) throw new DraftGenerationException(401, "UNAUTHORIZED");
+        var access = lock ? identities.lockAccess(owner) : identities.access(owner);
+        if (access == null || !owner.equals(access.userId()) || !access.enabled() || access.role() != com.siare.core.domain.identity.Role.USER)
+            throw new DraftGenerationException(403, "FORBIDDEN");
+    }
+
+    public void requirePermissionsFor(UUID owner, Selection selection) {
+        requirePermissions(owner, selection.documents().stream().map(DocumentSelection::documentId).toList());
+    }
+
     /** Publication follows the existing identity lock order and prevents mid-commit account disable. */
     public void lockIdentity(UUID owner) {
         var access = identities.lockAccess(owner);

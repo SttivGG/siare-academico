@@ -1,6 +1,7 @@
 import { appOrigin } from "../../../../lib/public-origin";
 import { NextRequest, NextResponse } from "next/server";
-import { activityRoute, activityQuery, bodyLimit, draftRoute, generationRoute, UUID } from "../../../../lib/activity-policy";
+import { activityRoute, activityQuery, bodyLimit, activityGenerationRoute, generationRoute, playerRoute, UUID } from "../../../../lib/activity-policy";
+import { playerView } from "../../../../lib/activity-public-view";
 import { learningRoute } from "../../../../lib/learning-policy";
 import { progressResource, progressQuery } from "../../../../lib/progress-policy";
 import { cookieSettings, isAllowedMutation, isAllowedRoute } from "../../../../lib/session-policy";
@@ -19,11 +20,11 @@ async function handle(request: NextRequest, context: Context) {
   const path = (await context.params).path.join("/");
   const progress = request.method === "GET" ? progressResource(path) : undefined;
   const learning = learningRoute(request.method, path);
-  const draft = draftRoute(request.method, path);
+  const activityGeneration = activityGenerationRoute(request.method, path);
   const generation = generationRoute(request.method, path);
-  if (!progress && !learning && !draft && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
+  if (!progress && !learning && !activityGeneration && !isAllowedRoute(request.method, path) && !activityRoute(request.method, path)) return failure(404, "NOT_FOUND", "Ruta no encontrada.");
   if (learning && request.nextUrl.searchParams.size) return failure(400, "VALIDATION", "La consulta de aprendizaje no admite parámetros.");
-  if (draft && request.nextUrl.searchParams.size) return failure(400, "VALIDATION", "La ruta de borradores no admite parámetros de consulta.");
+  if (activityGeneration && request.nextUrl.searchParams.size) return failure(400, "VALIDATION", "La consulta de actividades no admite parámetros.");
   const query = progress ? progressQuery(progress, request.nextUrl.searchParams) : activityQuery(path, request.nextUrl.searchParams);
   if (!query) return failure(400, "VALIDATION", "Parámetros de consulta inválidos.");
   const mutation = request.method !== "GET";
@@ -83,7 +84,7 @@ async function handle(request: NextRequest, context: Context) {
       body, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(generation ? 35_000 : 10_000),
     });
     const data = upstream.status === 204 ? {} : await upstream.json();
-    if (generationId) console.info("draft_generation requestId=%s status=%d", generationId, upstream.status);
+    if (generationId) console.info("activity_generation requestId=%s status=%d", generationId, upstream.status);
     if (path === "auth/login" && upstream.ok && data.mfaRequired === true) {
       const expires = new Date(data.challengeExpiresAt);
       if (typeof data.challengeToken !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(data.challengeToken) || !Number.isFinite(expires.getTime()) || expires.getTime() <= Date.now()) return failure(502, "UPSTREAM_ERROR", "No se pudo crear el desafío.");
@@ -107,17 +108,17 @@ async function handle(request: NextRequest, context: Context) {
       if (path !== "auth/login" && path !== "auth/refresh") response.cookies.set(challengeName(), "", { ...cookieSettings(secureCookie()), maxAge: 0 });
       return response;
     }
-    const response = NextResponse.json(data, { status: upstream.status === 204 ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } });
+    const response = NextResponse.json(upstream.ok && playerRoute(request.method, path) ? playerView(data) : data, { status: upstream.status === 204 ? 200 : upstream.status, headers: { "Cache-Control": "no-store" } });
     if ((progress || learning) && upstream.status === 503) response.headers.set("Retry-After", "1");
     const retry = upstream.headers.get("Retry-After");
-    if (draft && retry && /^[1-9][0-9]?$/.test(retry)) response.headers.set("Retry-After", retry);
+    if (activityGeneration && retry && /^[1-9][0-9]?$/.test(retry)) response.headers.set("Retry-After", retry);
     if ((path === "auth/refresh" && upstream.status === 401) || (upstream.ok && ["auth/logout", "users/me/sessions/revoke-all", "users/me/mfa/disable", "users/me/mfa/recovery-codes", "auth/password-reset/complete"].includes(path))) {
       for (const name of [sessionName(), refreshName(), challengeName()]) response.cookies.set(name, "", { ...cookieSettings(secureCookie()), maxAge: 0 });
     }
     return response;
   } catch {
-    if (generationId) console.warn("draft_generation requestId=%s status=504", generationId);
-    if (generation) return failure(504, "GENERATION_UNCONFIRMED", "No se recibió el resultado. Consulta el borrador o reintenta con la misma solicitud.");
+    if (generationId) console.warn("activity_generation requestId=%s status=504", generationId);
+    if (generation) return failure(504, "GENERATION_UNCONFIRMED", "No se recibió la actividad. Pulsa Generar otra vez para recuperar la misma solicitud.");
     return failure(503, "SERVICE_UNAVAILABLE", "SIARE no está disponible. Vuelve a intentarlo en unos segundos.");
   }
 }

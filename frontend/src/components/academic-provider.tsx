@@ -9,15 +9,15 @@ import { api, type Student } from '../lib/api';
 import { Dialog } from './ui/dialog';
 
 type Entry = { controller: AcademicController; recovery: RecoverySession };
-type Session = { userId: string; entries: Map<string, Entry>; get: (id: string) => Entry; clear: () => Promise<void> };
+type Session = { userId: string; canGenerate: boolean; entries: Map<string, Entry>; get: (id: string) => Entry; clear: () => Promise<void> };
 const Context = createContext<Session | null>(null);
-export function AcademicProvider({ userId, children }: { userId: string; children: React.ReactNode }) {
+export function AcademicProvider({ userId, canGenerate, children }: { userId: string; canGenerate: boolean; children: React.ReactNode }) {
   const router = useRouter();
   const [destination, setDestination] = useState<string | null>(null);
   const channel = useRef<BroadcastChannel | null>(null);
   const [session] = useState<Session>(() => {
     const entries = new Map<string, Entry>();
-    return { userId, entries, get(id) { let entry = entries.get(id); if (!entry) { const controller = new AcademicController(userId, id); entry = { controller, recovery: new RecoverySession(controller) }; entries.set(id, entry); } return entry; },
+    return { userId, canGenerate, entries, get(id) { let entry = entries.get(id); if (!entry) { const controller = new AcademicController(userId, id); entry = { controller, recovery: new RecoverySession(controller) }; entries.set(id, entry); } return entry; },
       async clear() { channel.current?.postMessage({ type: 'logout', userId }); for (const entry of entries.values()) { entry.controller.destroy(); await entry.recovery.lock().catch(() => {}); } entries.clear(); await removeRecovery(userId); } };
   });
   useEffect(() => {
@@ -50,5 +50,5 @@ export function useAcademic(subjectId: string) {
   const session = useContext(Context); if (!session) throw new Error('Falta la sesión académica autenticada.');
   const { controller, recovery } = session.get(subjectId);
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
-  return { state, controller, recovery };
+  return { state, controller, recovery, canGenerate: session.canGenerate };
 }

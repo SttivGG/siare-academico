@@ -28,17 +28,16 @@ type Props = {
   documentError: string;
   busy: boolean;
   generating: boolean;
-  retry: boolean;
+  recovering: boolean;
   onSettings: (value: Partial<GenerationSettings>) => void;
   onDocument: (id: string, selected: boolean) => void;
   onSources: () => void;
   onRefresh: () => void;
-  onRecover: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 };
 
 export function ActivityGenerationForm({ settings, suggestedTitle, nameError, documents, documentsLoaded, documentError,
-  busy, generating, retry, onSettings, onDocument, onSources, onRefresh, onRecover, onSubmit }: Props) {
+  busy, generating, recovering, onSettings, onDocument, onSources, onRefresh, onSubmit }: Props) {
   const titleId = useId();
   const nameId = useId();
   const name = settings.title ?? suggestedTitle;
@@ -52,10 +51,11 @@ export function ActivityGenerationForm({ settings, suggestedTitle, nameError, do
         <p>Convierte tus apuntes y lecturas en una práctica para estudiar a tu ritmo.</p></div>
       <span className={styles.bannerIcon}><Icon name="spark" /></span>
     </header>
-    {generating && <div className={styles.generating} role="status">
-      <span className={styles.generatingIcon}><Icon name={choice.icon} /></span>
-      <div><strong>Generando tu actividad</strong><p>Estamos preparando el contenido con tus fuentes. Después podrás revisarlo.</p>
-        <progress aria-label="Preparando la actividad" /></div>
+    {busy && <div className={styles.generating}>
+      <span className={styles.generatingIcon} aria-hidden="true"><Icon name={choice.icon} /></span>
+      <div><strong>{recovering ? "Recuperando tu actividad" : "Creando tu actividad"}</strong>
+        {generating && <p>Preparamos tu material y comprobamos el contenido antes de abrirlo para que empieces a resolver.</p>}
+        <progress aria-label={recovering ? "Recuperando tu actividad" : "Creando tu actividad"} /></div>
     </div>}
     <form className={styles.form} aria-labelledby={titleId} aria-busy={busy} onSubmit={onSubmit}>
       <fieldset className={styles.step} disabled={busy}>
@@ -134,9 +134,8 @@ export function ActivityGenerationForm({ settings, suggestedTitle, nameError, do
         </div>
         <div className={styles.footerActions}>
           <button type="submit" className="button primary" disabled={busy || !selected || unavailable || !name.trim()}>
-            <Icon name="spark" /> {retry ? "Reintentar generación" : `Generar ${choice.name.toLowerCase()}`}
+            <Icon name="spark" /> {`Generar ${choice.name.toLowerCase()}`}
           </button>
-          {retry && <button type="button" className="button subtle" disabled={busy} onClick={onRecover}>Consultar borrador</button>}
         </div>
       </footer>
     </form>

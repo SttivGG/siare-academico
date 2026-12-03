@@ -2,7 +2,7 @@ package com.siare.core.domain.activity;
 
 import java.util.*;
 
-/** Author-reviewed structured content; validation checks structure, not factual truth. */
+/** Validated structured content; validation checks structure, not factual truth. */
 public record ActivityBank(boolean validated, List<Question> questions, List<Word> words) {
     @Override public String toString() { return "ActivityBank[REDACTED]"; }
     public ActivityBank {
@@ -39,8 +39,13 @@ public record ActivityBank(boolean validated, List<Question> questions, List<Wor
             if(options.stream().noneMatch(o->o.id().equals(correctOptionId))) throw ActivityException.validation("La clave debe identificar una opción del banco.");
         }
     }
-    public record Word(String id, String answer, String clue, String topic, Source source) {
+    public record Word(String id, String answer, String clue, String topic, Source source,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL) String explanation) {
+        public Word(String id, String answer, String clue, String topic, Source source) {
+            this(id, answer, clue, topic, source, null);
+        }
         public Word {
+            if (explanation != null) explanation = ActivityRules.text(explanation, 2000, "justificación");
             id=ActivityRules.id(id); answer=ActivityRules.normalize(ActivityRules.text(answer,100,"palabra")); clue=ActivityRules.text(clue,2000,"pista"); topic=ActivityRules.text(topic,100,"tema");
             if(!answer.matches("[A-ZÑ]{2,25}")) throw ActivityException.validation("Las palabras admiten de 2 a 25 letras españolas.");
         }

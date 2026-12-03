@@ -8,7 +8,7 @@ public final class DraftGenerationException extends RuntimeException {
 
     public DraftGenerationException(int status, String code) { this(status, code, null); }
     public DraftGenerationException(int status, String code, Integer retryAfter) {
-        super("No se pudo preparar el borrador académico (" + code + ").");
+        super("No se pudo preparar la actividad (" + code + ").");
         this.status = status; this.code = code; this.retryAfter = retryAfter;
     }
     public int status() { return status; }

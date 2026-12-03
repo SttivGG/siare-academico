@@ -78,6 +78,20 @@ public final class DraftEvidence {
             }
         }
     }
+    /** Additional checks required when a generated revision has no human reviewer. */
+    public static void automaticQuality(Bank bank) {
+        for (var question : bank.questions()) {
+            var answer = question.options().stream().filter(o -> o.id().equals(question.correctOptionId())).findFirst().orElseThrow();
+            require(ActivityRules.normalize(question.explanation()).contains(ActivityRules.normalize(answer.text())));
+        }
+        for (var word : bank.words()) {
+            String answer = ActivityRules.normalize(word.answer());
+            require(ActivityRules.normalize(word.explanation()).contains(answer));
+            require(Arrays.stream(word.clue().split("[^\\p{L}\\p{M}-]+"))
+                    .map(ActivityRules::normalize).noneMatch(answer::equals));
+        }
+    }
+
     private static void evidence(Source source, String answer, Map<Integer, Fragment> fragments) {
         require(source != null); var fragment = fragments.get(source.fragmentIndex()); require(fragment != null);
         text(source.quote(), 4000); text(source.reference(), 500);

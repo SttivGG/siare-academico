@@ -4,7 +4,6 @@ import com.siare.core.application.port.in.ActivityUseCase;
 import com.siare.core.domain.activity.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
-import java.net.URI;
 import java.util.*;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,18 +17,9 @@ import static com.siare.core.application.service.ActivityViews.*;
 public class ActivityController {
     private final ActivityUseCase activities;
     public ActivityController(ActivityUseCase activities) { this.activities=activities; }
-    public record CreateRequest(@NotNull ActivityFamily type,UUID documentId,@NotBlank @Size(max=100) String topic,
-                                ActivityBank bank,@Min(1) @Max(50) int count,@Min(5) @Max(25) int gridSize) {
-        @Override public String toString() { return "ActivityCreate[REDACTED]"; }
-    }
     public record SubmitRequest(@NotNull UUID idempotencyKey,@NotNull @Size(max=50) Map<@NotBlank @Size(max=64) String,@NotNull @Size(max=200) String> answers,
                                 @NotNull @Min(0) @Max(86400000) Long durationMs) {
         @Override public String toString() { return "ActivitySubmission[REDACTED]"; }
-    }
-    @PostMapping("/subjects/{subjectId}/activities")
-    ResponseEntity<ActivityView> create(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID subjectId,@Valid @RequestBody CreateRequest request) {
-        var saved=activities.create(owner(jwt),subjectId,request.type(),request.documentId(),request.topic(),request.bank(),request.count(),request.gridSize());
-        return ResponseEntity.created(URI.create("/api/v1/activities/"+saved.activityId())).cacheControl(CacheControl.noStore()).body(view(saved));
     }
     @GetMapping("/subjects/{subjectId}/activities")
     ResponseEntity<Page> list(@AuthenticationPrincipal Jwt jwt,@PathVariable UUID subjectId,

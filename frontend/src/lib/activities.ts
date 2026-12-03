@@ -1,4 +1,5 @@
 export type Source = { reference: string; fragmentIndex?: number | null; quote?: string | null };
+export type PublicSource = Omit<Source, 'quote'> & { documentId?: string | null };
 export type Option = { id: string; text: string };
 export type Question = { id: string; prompt: string; options: Option[]; correctOptionId: string; topic: string; explanation: string; source?: Source | null };
 export type Word = { id: string; answer: string; clue: string; topic: string; source?: Source | null };
@@ -9,8 +10,8 @@ export type ActivityType = 'QUIZ' | 'CROSSWORD';
 // Catalog H3 deliberately does not include dates or document metadata.
 export type ActivitySummary = { activityId: string; subjectId: string; type: ActivityType; title: string; available: boolean; generatedWithAi?: boolean };
 export type ActivityDetail = Omit<ActivitySummary, 'available'> & { documentId: string | null; status: string; createdAt: string };
-export type Clue = { id: string; number: number; row: number; column: number; direction: 'ACROSS' | 'DOWN'; length: number; clue: string; topic?: string; source?: Source | null };
-export type QuizActivity = ActivityDetail & { type: 'QUIZ'; content: { questions: Omit<Question, 'correctOptionId' | 'explanation'>[] } };
+export type Clue = { id: string; number: number; row: number; column: number; direction: 'ACROSS' | 'DOWN'; length: number; clue: string; topic?: string; source?: PublicSource | null };
+export type QuizActivity = ActivityDetail & { type: 'QUIZ'; content: { questions: (Omit<Question, 'correctOptionId' | 'explanation' | 'source'> & { source?: PublicSource | null })[] } };
 export type CrosswordActivity = ActivityDetail & { type: 'CROSSWORD'; content: { rows: number; columns: number; cells: { row: number; column: number }[]; clues: Clue[] } };
 export type Activity = QuizActivity | CrosswordActivity;
 export type Evaluation = { attemptId: string; activityId: string; subjectId: string; activityType: ActivityType; percentage: number; points: number; total: number; occurredAt: string; durationMs?: number; feedback: string; items: { id: string; correct: boolean; submitted: string | null; expected: string; rationale: string; feedback: string }[] };
@@ -41,7 +42,7 @@ function source(value: unknown): Source | null {
   return { reference: text(s.reference, 500, 'Referencia'), fragmentIndex: s.fragmentIndex as number | null | undefined,
     quote: s.quote == null ? null : text(s.quote, 4000, 'Cita') };
 }
-// Editorial draft may have validated:false; only explicit student review sets true at publication.
+// Legacy encrypted recovery copies can contain unpublished local material.
 export function parseBank(raw: string): Bank {
   const b = object(JSON.parse(raw)); keys(b, ['validated', 'questions', 'words']);
   if (typeof b.validated !== 'boolean') throw new Error('validated debe ser booleano; confirma la revisión antes de publicar.');

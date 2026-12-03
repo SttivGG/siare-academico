@@ -48,9 +48,9 @@ public class JdbcAcademicDraftRepository implements AcademicDraftRepository {
         return db.update("UPDATE academic_drafts SET private_response_json=?,validation_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='AWAITING_REVIEW'",
                 json.writeValueAsString(d.response()), validations(d.revision()), d.revision(), Timestamp.from(d.updatedAt()), d.id().toString(), expected) == 1;
     }
-    @Override public boolean markPublished(UUID id, int revision, UUID key, String fingerprint, UUID activity, Instant now) {
-        return db.update("UPDATE academic_drafts SET status='PUBLISHED',review_confirmed=TRUE,published_activity_id=?,publication_key=?,publication_fingerprint=?,updated_at=? WHERE id=? AND revision=? AND status='AWAITING_REVIEW'",
-                activity.toString(), key.toString(), fingerprint, Timestamp.from(now), id.toString(), revision) == 1;
+    @Override public boolean markPublished(UUID id, int revision, UUID key, String fingerprint, UUID activity, Instant now, PublicationMode mode) {
+        return db.update("UPDATE academic_drafts SET status='PUBLISHED',review_confirmed=?,publication_mode=?,published_activity_id=?,publication_key=?,publication_fingerprint=?,updated_at=? WHERE id=? AND revision=? AND status='AWAITING_REVIEW'",
+                mode == PublicationMode.HUMAN_REVIEW, mode.name(), activity.toString(), key.toString(), fingerprint, Timestamp.from(now), id.toString(), revision) == 1;
     }
     private String validations(int revision) {
         return json.writeValueAsString(Map.of("revision", revision, "structure", true, "literalEvidence", true, "answerInQuote", true));

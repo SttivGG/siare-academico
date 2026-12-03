@@ -15,7 +15,7 @@ public class AcademicDraftPrivacyFilter extends OncePerRequestFilter {
     @Override protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String path = request.getRequestURI();
-        if (path.startsWith("/api/v1/activity-drafts") || path.startsWith("/api/v1/subjects/") && path.endsWith("/activity-drafts"))
+        if (path.startsWith("/api/v1/activity-drafts") || path.startsWith("/api/v1/subjects/") && (path.contains("/activity-generation") || path.contains("/activity-drafts")))
             response.setHeader("Cache-Control", "no-store");
         chain.doFilter(request, response);
     }

@@ -24,7 +24,7 @@ public class AcademicDraftConfiguration {
             DocumentRepository documents, AcademicDraftGenerator generator, Clock clock) {
         return new GenerateAcademicDraftService(identities, subjects, documents, generator, new DraftAdmission(clock));
     }
-    @Bean AcademicDraftUseCase academicDrafts(GenerateAcademicDraftService generation, AcademicDraftRepository drafts,
+    @Bean AcademicDraftService academicDrafts(GenerateAcademicDraftService generation, AcademicDraftRepository drafts,
             ActivityUseCase activities, TransactionPort tx, Clock clock, GenerateActivityUseCase factory) {
         return new AcademicDraftService(generation, drafts, activities, tx, clock, factory);
     }

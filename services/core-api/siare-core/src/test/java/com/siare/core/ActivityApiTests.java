@@ -65,9 +65,9 @@ class ActivityApiTests {
     String path(UUID activity) { return "/api/v1/activities/"+activity; }
     Map<String,Object> submission(UUID key,Map<String,String> answers) { return Map.of("idempotencyKey",key,"answers",answers,"durationMs",45000); }
     JsonNode create(ActivityFamily family,ActivityBank bank,int count) throws Exception {
-        var result=mvc.perform(post("/api/v1/subjects/"+subject+"/activities").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON)
-                .content(json.writeValueAsString(Map.of("type",family,"topic","Repaso","bank",bank,"count",count,"gridSize",15))))
-                .andExpect(status().isCreated()).andExpect(header().string("Cache-Control","no-store")).andReturn();
+        var saved = activities.create(owner, subject, family, null, "Repaso", bank, count, 15);
+        var result = mvc.perform(get(path(saved.activityId())).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(header().string("Cache-Control", "no-store")).andReturn();
         return json.readTree(result.getResponse().getContentAsString());
     }
     @Test void allActivityEndpointsRequireBearerAndRevokedSessionCannotAccess() throws Exception {
@@ -242,7 +242,7 @@ class ActivityApiTests {
     @Test void emptyBankBadOptionsUnknownAnswersAndArchivedSubjectHaveControlledErrors() throws Exception {
         mvc.perform(post("/api/v1/subjects/"+subject+"/activities").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"type\":\"QUIZ\",\"topic\":\"Repaso\",\"count\":1,\"gridSize\":15}"))
-                .andExpect(status().isUnprocessableEntity()).andExpect(jsonPath("$.code").value("INSUFFICIENT_CONTENT"));
+                .andExpect(status().isForbidden());
         var activity=quiz();
         mvc.perform(post(path(activity.activityId())+"/submissions").header("Authorization","Bearer "+token).contentType(MediaType.APPLICATION_JSON)
                 .content(json.writeValueAsString(submission(UUID.randomUUID(),Map.of("other","a")))))

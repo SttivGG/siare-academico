@@ -11,14 +11,14 @@ import { useAcademic } from './academic-provider';
 import type { Tool } from '../lib/academic-state';
 import { AdaptiveLearning } from './adaptive-learning';
 import { AcademicReading } from './academic-reading';
-import { ActivityDraftEditor } from './activity-draft-editor';
+import { StudentActivityGeneration } from './student-activity-generation';
 import styles from './subject-notebook.module.css';
 
 export function ActivityPanel({ subjectId, documentRevision, archived, document, focused, onShow, onFocusStudy, onSources }: {
   subjectId: string; documentRevision: number; archived: boolean; document: DocumentSource | null; focused: boolean;
   onShow: (tool: Tool) => void; onFocusStudy: (tool: Tool | null) => void; onSources: () => void;
 }) {
-  const { state, controller } = useAcademic(subjectId);
+  const { state, controller, canGenerate } = useAcademic(subjectId);
   const tab = state.tool;
   const receipt = Object.values(state.attempts).flatMap(attempt => attempt.result ? [attempt.result.attemptId] : []).sort().join(',');
   const activity = state.selectedActivity ? state.activities[state.selectedActivity] : null;
@@ -29,6 +29,7 @@ export function ActivityPanel({ subjectId, documentRevision, archived, document,
   const [catalogExpanded, setCatalogExpanded] = useState(true);
   const [result, setResult] = useState<Evaluation | null>(null);
   const [resultActivity, setResultActivity] = useState<Activity | null>(null);
+  const [ready, setReady] = useState('');
   const [error, setError] = useState('');
   const [history, setHistory] = useState<Record<string, Evaluation>>({});
   const opening = useRef(0);
@@ -93,10 +94,15 @@ export function ActivityPanel({ subjectId, documentRevision, archived, document,
   return <div ref={panelRef} className={`activities-panel ${styles.activityContent}`}>
     {archived && <p className="notice">Materia archivada: puedes consultar actividades y resultados guardados.</p>}
     {error && <p ref={errorRef} tabIndex={-1} role="alert" className="notice error">{error}</p>}
-    {!archived && (tab === 'generate' || openedGeneration) && <div hidden={tab !== 'generate'}>
-      <ActivityDraftEditor subjectId={subjectId} userId={controller.userId} documentId={document?.documentId}
+    <p role="status" className="sr-only">{ready}</p>
+    {canGenerate && !archived && (tab === 'generate' || openedGeneration) && <div hidden={tab !== 'generate'}>
+      <StudentActivityGeneration subjectId={subjectId} userId={controller.userId} documentId={document?.documentId}
         documentRevision={documentRevision} active={tab === 'generate' && state.panel === 'learning'} onSources={onSources} onOpen={value => {
-        controller.open(value); setCatalogExpanded(false); void load(); focusPlayer();
+        controller.open(value);
+        setReady(`Tu actividad está lista. ${value.title}`);
+        setCatalogExpanded(false);
+        void load();
+        focusPlayer();
       }} />
     </div>}
     {tab === 'catalog' && <>

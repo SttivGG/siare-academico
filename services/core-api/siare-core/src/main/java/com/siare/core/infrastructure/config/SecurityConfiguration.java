@@ -1,6 +1,11 @@
 package com.siare.core.infrastructure.config;
 
+import com.siare.core.application.port.out.IdentityRepository;
+import com.siare.core.domain.identity.Role;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -14,7 +19,7 @@ import com.siare.core.infrastructure.adapter.in.web.ApiError;
 @org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication
 public class SecurityConfiguration {
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper) {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper, IdentityRepository identities) {
         http.authorizeHttpRequests(requests -> requests
                 .requestMatchers(HttpMethod.GET, "/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/auth/oidc/providers").permitAll()
@@ -22,6 +27,19 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login", "/api/v1/auth/refresh",
                         "/api/v1/auth/mfa/enroll", "/api/v1/auth/mfa/confirm", "/api/v1/auth/mfa/verify", "/api/v1/auth/mfa/recover",
                         "/api/v1/auth/password-reset/request", "/api/v1/auth/password-reset/complete").permitAll()
+                // SIARE has no public academic editorial authority, including for administrative accounts.
+                .requestMatchers("/api/v1/activity-drafts", "/api/v1/activity-drafts/**",
+                        "/api/v1/subjects/{subjectId}/activity-drafts", "/api/v1/subjects/{subjectId}/activity-drafts/**").denyAll()
+                .requestMatchers(HttpMethod.POST, "/api/v1/subjects/{subjectId}/activities").denyAll()
+                .requestMatchers("/api/v1/subjects/{subjectId}/activity-generation", "/api/v1/subjects/{subjectId}/activity-generation/**")
+                .access((authentication, context) -> {
+                    if (!(authentication.get() instanceof JwtAuthenticationToken jwt) || !jwt.isAuthenticated())
+                        return new AuthorizationDecision(false);
+                    var owner = UUID.fromString(jwt.getToken().getSubject());
+                    var access = identities.access(owner);
+                    return new AuthorizationDecision(access != null && owner.equals(access.userId())
+                            && access.enabled() && access.role() == Role.USER);
+                })
                 .requestMatchers("/api/v1/**").authenticated()
                 .anyRequest().denyAll());
         http.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS));

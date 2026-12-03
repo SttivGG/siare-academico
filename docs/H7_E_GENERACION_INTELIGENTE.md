@@ -1,5 +1,8 @@
 # H7-E · Generación inteligente de actividades
 
+La publicación autónoma reemplazó el flujo de revisión estudiantil descrito en este registro histórico. [Flujo vigente y matriz de permisos](H7_GENERACION_AUTONOMA.md)
+
+
 1 de diciembre de 2026, America/Bogota. Rama `feature/h7-operational-integration` en `.worktrees/h7-operational`, sobre la base H7-D `b13a4ac`. Instalación habitual `siare-academico` en [Sorvo, puerto 3100](http://127.0.0.1:3100).
 
 ## Integración

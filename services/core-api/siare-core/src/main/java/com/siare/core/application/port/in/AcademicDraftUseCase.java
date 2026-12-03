@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.*;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
+/** Internal editorial operations. No account currently has a public editorial authority. */
 public interface AcademicDraftUseCase {
     record View(UUID draftId, UUID subjectId, UUID documentId, String extractionVersion, ActivityFamily type,
                 String topic, int count, int gridSize, int draftRevision, Instant expiresAt, String status,

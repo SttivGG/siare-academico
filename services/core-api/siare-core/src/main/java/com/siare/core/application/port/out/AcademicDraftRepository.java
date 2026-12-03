@@ -14,5 +14,6 @@ public interface AcademicDraftRepository {
     /** Allocate while holding the subject row lock, in the same transaction as the new draft. */
     long allocateNumber(UUID subject, ActivityFamily family);
     boolean updateRevision(StoredAcademicDraft edited, int expectedRevision);
-    boolean markPublished(UUID id, int revision, UUID key, String fingerprint, UUID activity, Instant now);
+    enum PublicationMode { AUTOMATIC, HUMAN_REVIEW }
+    boolean markPublished(UUID id, int revision, UUID key, String fingerprint, UUID activity, Instant now, PublicationMode mode);
 }
