@@ -6,6 +6,7 @@ import { Badge, Body, Button, Eyebrow, Hint, Notice, Panel, Screen, TextField } 
 import { Fonts, space } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { isVolatileStorage } from '@/lib/api';
+import { parseApiUrl } from '@/lib/config';
 import { useEndpoint } from '@/lib/endpoint';
 
 /**
@@ -77,6 +78,33 @@ export default function ConfiguracionScreen() {
     }
   }
 
+  async function testConnection() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { baseUrl } = parseApiUrl(value);
+      const response = await fetch(`${baseUrl}/api/v1/auth/oidc/providers`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) {
+        setError(`El servidor respondió con HTTP ${response.status} en ${baseUrl}.`);
+      } else {
+        setNotice(`Conexión exitosa con SIARE en ${baseUrl}.`);
+      }
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.name === 'ConfigurationError'
+          ? cause.message
+          : 'No se pudo alcanzar el servidor. Si usas celular físico por USB ejecuta "adb reverse tcp:8180 tcp:8180", o usa una URL HTTPS de túnel activa.',
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Screen>
       <View style={styles.intro}>
@@ -125,6 +153,7 @@ export default function ConfiguracionScreen() {
       ) : null}
 
       <View style={styles.actions}>
+        <Button title="Probar conexión" onPress={() => void testConnection()} variant="secondary" busy={busy} />
         <Button title="Guardar y usar" onPress={() => void save()} busy={busy} disabled={!edited} />
         <Button title="Usar la URL de la APK" onPress={() => void reset()} variant="secondary" disabled={busy} />
         <Button title="Ir a iniciar sesión" onPress={() => router.replace('/login')} variant="secondary" />
