@@ -53,7 +53,7 @@ async function showSources(page: Page) {
   const nav = page.getByRole('navigation', { name: 'Paneles del cuaderno' });
   if (await nav.isVisible()) await nav.getByRole('button', { name: 'Fuentes', exact: true }).click();
 }
-async function process(page: Page, headers: Record<string, string>, documentId: string) {
+async function processDocument(page: Page, headers: Record<string, string>, documentId: string) {
   const path = `/api/bff/documents/${documentId}`;
   const result = await page.request.post(`${path}/process`, { headers, data: {} });
   expect(result.ok()).toBe(true);
@@ -70,7 +70,7 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
   expect(upload.status()).toBe(201);
   const { documentId, aiPermission } = await upload.json();
   expect(aiPermission.authorized).toBe(false);
-  await process(page, headers, documentId);
+  await processDocument(page, headers, documentId);
 
   await page.goto(notebook);
   await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
@@ -85,7 +85,7 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
   await expect(title).toHaveValue(`${name} - Quiz 1`);
   const counts = form.getByRole('group', { name: 'Cantidad de preguntas' });
   await expect(counts.getByRole('radio')).toHaveCount(3);
-  for (const n of [5, 10, 15]) await expect(counts.getByRole('radio', { name: `${n} preguntas` })).toBeVisible();
+  for (const n of [5, 10, 15]) await expect(counts.getByRole('radio', { name: `${n} preguntas`, exact: true })).toBeVisible();
   await expect(counts.getByRole('radio', { name: '10 preguntas' })).toBeChecked();
   await expect(form.getByRole('checkbox')).toHaveCount(0);
   await expect(form.getByRole('button', { name: 'Generar quiz' })).toBeDisabled();
@@ -133,6 +133,7 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
         await expect(title).toBeVisible();
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         await page.evaluate(() => document.fonts.ready);
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await page.screenshot({ path: `${output}/despues-${device}-${theme}.png`, fullPage: true });
       }
     }
@@ -168,9 +169,11 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
   });
   expect(upload.status()).toBe(201);
   const { documentId } = await upload.json();
-  await process(page, headers, documentId);
+  await processDocument(page, headers, documentId);
   await page.goto(notebook);
   await openNotebookTool(page, 'practice');
+  const output = process.env.CUADERNO_EVIDENCE_DIR ?? '../.local/cuaderno-verificacion';
+  await mkdir(output, { recursive: true });
 
   for (const type of ['QUIZ', 'CROSSWORD'] as const) {
     const quiz = type === 'QUIZ', kind = quiz ? 'Quiz' : 'Crucigrama', count = quiz ? 5 : 4;
@@ -180,11 +183,15 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     await expect(nameField).toHaveValue(`${name} - ${kind} 1`);
     const title = quiz ? 'Repaso de modelos relacionales' : `${name} - ${kind} 1`;
     if (quiz) await nameField.fill(title);
-    await form.getByRole('radio', { name: `${count} ${quiz ? 'preguntas' : 'términos'}` }).check();
+    await form.getByRole('radio', { name: `${count} ${quiz ? 'preguntas' : 'términos'}`, exact: true }).check();
     const selected = form.getByRole('checkbox', { name: /Bases relacionales.pdf/ });
     await selected.check();
     const request = page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/activity-drafts'));
     await form.getByRole('button', { name: `Generar ${kind.toLowerCase()}` }).click();
+    if (quiz) {
+      await expect(page.getByText('Generando tu actividad', { exact: true })).toBeVisible();
+      await page.screenshot({ path: `${output}/generando-quiz.png`, fullPage: true });
+    }
     const generation = await request;
     if (!generation.ok()) throw Error(`${kind}: HTTP ${generation.status()} ${(await generation.json()).code}`);
     const draft = await generation.json();
@@ -193,6 +200,7 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     expect(replay.ok()).toBe(true);
     expect((await replay.json()).draftId).toBe(draft.draftId);
     await expect(page.getByText('Borrador generado con IA')).toBeVisible();
+    await page.screenshot({ path: `${output}/borrador-${kind.toLowerCase()}.png`, fullPage: true });
 
     if (quiz) {
       await page.getByLabel('Explicación').fill(draft.draft.questions[0].explanation + ' Revisada.');
@@ -225,6 +233,7 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     } else {
       await page.getByRole('button', { name: 'Resolver actividad' }).click();
       await expect(page.getByRole('region', { name: 'Cuadrícula del crucigrama' })).toBeVisible();
+      await page.screenshot({ path: `${output}/estudio-crucigrama.png`, fullPage: true });
     }
   }
 });

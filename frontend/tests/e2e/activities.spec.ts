@@ -135,7 +135,8 @@ test('real catalog pagination, large banks, ownership, archival and renewable se
   const replay = await page.request.post(`/api/bff/activities/${activityId}/submissions`, { headers, data: payload }); expect(replay.status()).toBe(200); expect(await replay.json()).toEqual(evaluation);
   expect((await page.request.post(`/api/bff/activities/${activityId}/submissions`, { headers, data: { ...payload, idempotencyKey: randomUUID() } })).status()).toBeGreaterThanOrEqual(400);
   await page.reload();
-  await openNotebookTool(page, 'practice');
+  await openNotebookTool(page, 'catalog');
+  await expect(page.getByRole('button', { name: 'Generar', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Preparar banco manual', exact: true })).toHaveCount(0);
   await page.goto(`/materias/${subject}?activity=${activityId}&attempt=${evaluation.attemptId}`);
   await expect(page.getByRole('region', { name: 'Resultado de la actividad' })).toContainText('100%');
