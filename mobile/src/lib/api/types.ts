@@ -100,6 +100,14 @@ export type SubjectPatch = {
 
 export type DocumentStatus = 'UPLOADED' | 'PROCESSING' | 'READY' | 'FAILED';
 
+export type AiPermission = {
+  authorized: boolean;
+  grantedAt: string | null;
+  revokedAt: string | null;
+  noticeVersion: string | null;
+  scope: string | null;
+};
+
 export type Document = {
   documentId: string;
   subjectId: string;
@@ -113,6 +121,7 @@ export type Document = {
   errorCode: string | null;
   operationId: string | null;
   leaseUntil: string | null;
+  aiPermission?: AiPermission;
 };
 
 export type DocumentFragment = {
@@ -170,6 +179,12 @@ export type LoginInput = {
   password: string;
 };
 
+export type SourceReferenceData = {
+  reference: string;
+  fragmentIndex?: number | null;
+  quote?: string | null;
+};
+
 export type ActivityType = 'QUIZ' | 'CROSSWORD';
 
 export type ActivitySummary = {
@@ -178,6 +193,7 @@ export type ActivitySummary = {
   type: ActivityType;
   title: string;
   available: boolean;
+  generatedWithAi?: boolean;
 };
 
 export type Option = {
@@ -191,6 +207,7 @@ export type Question = {
   options: Option[];
   topic?: string;
   explanation?: string;
+  source?: SourceReferenceData | null;
 };
 
 export type Clue = {
@@ -201,6 +218,8 @@ export type Clue = {
   direction: 'ACROSS' | 'DOWN';
   length: number;
   clue: string;
+  topic?: string;
+  source?: SourceReferenceData | null;
 };
 
 export type QuizActivity = {
@@ -249,8 +268,74 @@ export type Evaluation = {
   percentage: number;
   points: number;
   total: number;
+  durationMs?: number;
   occurredAt: string;
   feedback: string;
   items: EvaluationItem[];
+};
+
+export type ProgressStatus = 'NO_DATA' | 'AVAILABLE' | 'PENDING_INGESTION';
+
+export type ActivityProgress = {
+  activityId: string;
+  attemptCount: number;
+  bestScore: number;
+  lastScore: number;
+  lastAttemptAt: string;
+};
+
+export type ProgressPage = {
+  status: ProgressStatus;
+  items: ActivityProgress[];
+  nextCursor: string | null;
+  asOf: string;
+};
+
+export type PeriodMetrics = {
+  attemptCount: number;
+  averageScore: number | null;
+  totalDurationMs: number;
+  asOf: string;
+  ingestionLagMs: number | null;
+};
+
+export type IndicatorsResponse = {
+  status: ProgressStatus;
+  indicators: PeriodMetrics | null;
+};
+
+export type AdaptiveEvidenceStatus =
+  | 'SATISFACTORY'
+  | 'OBSERVED_DIFFICULTY'
+  | 'INSUFFICIENT_EVIDENCE';
+
+export type AdaptiveAction =
+  | 'PRACTICE_TOPIC'
+  | 'REVIEW_TOPIC'
+  | 'COLLECT_EVIDENCE'
+  | 'MAINTAIN_LEVEL';
+
+export type AdaptiveTopic = {
+  topicId: string;
+  topic: string;
+  activityId: string;
+  status: AdaptiveEvidenceStatus;
+  observationCount: number;
+  explanation: string;
+};
+
+export type AdaptiveRecommendation = {
+  topicId: string;
+  action: AdaptiveAction;
+  explanation: string;
+};
+
+export type AdaptiveLearningReport = {
+  status: 'AVAILABLE' | 'INSUFFICIENT_EVIDENCE' | 'UNAVAILABLE';
+  observationCount: number;
+  minimumObservations: number;
+  windowDays: number;
+  topics: AdaptiveTopic[];
+  recommendations: AdaptiveRecommendation[];
 };
 
