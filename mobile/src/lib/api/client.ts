@@ -29,7 +29,7 @@ export type ApiClientOptions = {
 };
 
 export type RequestOptions = {
-  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
   /** Plain object → JSON. FormData → multipart (Content-Type is left to the platform). */
   body?: unknown;
   /** Defaults to true; set false for `auth/*` routes. */
@@ -46,6 +46,7 @@ export class ApiClient {
   private baseUrl: string;
   private readonly storage: TokenStorage;
   private readonly fetchImpl: FetchLike;
+  private readonly usesCustomFetch: boolean;
   private readonly timeoutMs: number;
   private readonly onSessionLost?: (error: SessionLostError) => void;
 
@@ -55,6 +56,7 @@ export class ApiClient {
   constructor(options: ApiClientOptions) {
     this.baseUrl = parseApiUrl(options.baseUrl ?? API.baseUrl).baseUrl;
     this.storage = options.storage;
+    this.usesCustomFetch = Boolean(options.fetchImpl);
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.onSessionLost = options.onSessionLost;
@@ -172,18 +174,72 @@ export class ApiClient {
 
     if (auth && this.access) headers.Authorization = `Bearer ${this.access.token}`;
 
+    const url = `${this.baseUrl}/api/v1/${path}`;
+    const timeoutMs = options.timeoutMs ?? this.timeoutMs;
+
+    if (!this.usesCustomFetch && isFormData && typeof XMLHttpRequest !== 'undefined') {
+      return this.sendMultipartXhr(url, options.method ?? 'POST', headers, options.body as FormData, timeoutMs);
+    }
+
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? this.timeoutMs);
+    const timeout = setTimeout(() => controller.abort(), timeoutMs);
     init.signal = controller.signal;
 
     try {
-      return await this.fetchImpl(`${this.baseUrl}/api/v1/${path}`, init);
-    } catch {
+      return await this.fetchImpl(url, init);
+    } catch (cause) {
       if (controller.signal.aborted) throw new NetworkError('SIARE tardó demasiado en responder. Inténtalo de nuevo.');
+      console.warn('[ApiClient] Network error on fetch:', url, cause);
       throw new NetworkError();
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  /**
+   * Uses XMLHttpRequest for multipart/form-data in React Native so OkHttp/NetworkingModule
+   * streams `{ uri, name, type }` file descriptors reliably without `whatwg-fetch` bugs.
+   */
+  private sendMultipartXhr(
+    url: string,
+    method: string,
+    headers: Record<string, string>,
+    body: FormData,
+    timeoutMs: number,
+  ): Promise<Response> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open(method, url);
+      xhr.timeout = timeoutMs;
+
+      for (const [key, value] of Object.entries(headers)) {
+        if (key.toLowerCase() !== 'content-type') {
+          xhr.setRequestHeader(key, value);
+        }
+      }
+
+      xhr.onload = () => {
+        const status = xhr.status || 0;
+        const responseText = typeof xhr.responseText === 'string' ? xhr.responseText : '';
+        resolve({
+          ok: status >= 200 && status < 300,
+          status,
+          text: async () => responseText,
+          json: async () => (responseText ? JSON.parse(responseText) : null),
+        } as Response);
+      };
+
+      xhr.ontimeout = () => {
+        reject(new NetworkError('SIARE tardó demasiado en responder. Inténtalo de nuevo.'));
+      };
+
+      xhr.onerror = () => {
+        console.warn('[ApiClient] Network error on XHR multipart:', url, xhr.status);
+        reject(new NetworkError());
+      };
+
+      xhr.send(body as unknown as Document);
+    });
   }
 
   private async read<T>(response: Response): Promise<T> {
