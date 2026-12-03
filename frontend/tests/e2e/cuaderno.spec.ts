@@ -1,4 +1,4 @@
-import { openNotebookTool, startNotebookAttempt } from './notebook';
+import { fixtureActivity, openNotebookTool, startNotebookAttempt } from './notebook';
 import { chooseTheme } from './navigation';
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -16,7 +16,7 @@ async function setup(page: Page, origin: string) {
   const response = await page.request.post('/api/bff/subjects', { headers: headers(origin), data: { name: 'Cuaderno abierto H6-3', description: 'Contenido sintético de verificación.' } }); expect(response.status()).toBe(201);
   const id = (await response.json()).id;
   async function create(type = 'QUIZ') {
-    const response = await page.request.post(`/api/bff/subjects/${id}/activities`, { headers: headers(origin), data: { type, topic: 'Repaso', count: 2, gridSize: 15, bank } }); expect(response.status()).toBe(201); return response.json();
+    return fixtureActivity(page.request, id, headers(origin), { type, topic: 'Repaso', count: 2, gridSize: 15, bank });
   }
   return { id, credentials, create };
 }

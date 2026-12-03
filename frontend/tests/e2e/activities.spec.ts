@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { openNotebookTool } from './notebook';
+import { fixtureActivity, openNotebookTool } from './notebook';
 
 // Full H4 flow against Spring; all content is explicitly synthetic and reviewed for this test.
 function pdf() {
@@ -39,11 +39,8 @@ test('document READY → existing quiz and crossword → authorized results', as
   const source = { reference: 'astronomia-h4.pdf · página 1', fragmentIndex: fragment.index, quote: fragment.text.trim() };
   const bank = { validated: true, questions: [{ id: 'q1', prompt: '¿Cuánto es dos más dos?', options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }], correctOptionId: 'a', explanation: 'Dos más dos es cuatro.', topic: 'Repaso', source }], words: [{ id: 'w1', answer: 'SOL', clue: 'Estrella del sistema solar.', topic: 'Repaso', source }, { id: 'w2', answer: 'LUNA', clue: 'Satélite de la Tierra.', topic: 'Repaso', source }] };
   for (const type of ['QUIZ', 'CROSSWORD']) {
-    const creation = await page.request.post(`/api/bff/subjects/${subject}/activities`, {
-      headers, data: { type, documentId, topic: 'Repaso', bank, count: type === 'QUIZ' ? 1 : 2, gridSize: 15 },
-    });
-    expect(creation.status()).toBe(201);
-    const activity = await creation.json();
+    const activity = await fixtureActivity(page.request, subject, headers,
+      { type, documentId, topic: 'Repaso', bank, count: type === 'QUIZ' ? 1 : 2, gridSize: 15 });
     await openNotebookTool(page, 'catalog');
     if (await page.locator('.catalog-picker').getAttribute('open') === null) await page.locator('.catalog-picker > summary').click();
     await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click();
@@ -97,7 +94,7 @@ test('document READY → existing quiz and crossword → authorized results', as
   expect(errors).toEqual([]);
 });
 
-test('real catalog pagination, large banks, ownership, archival and renewable session', async ({ page, browser, baseURL }) => {
+test('catalog pagination, bank restrictions, ownership, archival and renewable session', async ({ page, browser, baseURL }) => {
   const headers = { Origin: baseURL!, 'X-SIARE-CSRF': '1' }, email = `h4-catalog-${randomUUID()}@example.test`, password = `Synthetic catalog ${randomUUID()}`;
   expect((await page.request.post('/api/bff/auth/register', { headers, data: { name: 'Catálogo H4', email, password } })).status()).toBe(201);
   expect((await page.request.post('/api/bff/auth/login', { headers, data: { email, password } })).status()).toBe(200);
@@ -106,11 +103,13 @@ test('real catalog pagination, large banks, ownership, archival and renewable se
   const body = { type: 'QUIZ', topic: 'Repaso', count: 1, gridSize: 15, bank: { validated: true, questions: [question], words: [] } };
   let activityId = '';
   for (let i = 0; i < 21; i++) {
-    const response = await page.request.post(`/api/bff/subjects/${subject}/activities`, { headers, data: body }); expect(response.status()).toBe(201); activityId = (await response.json()).activityId;
+    activityId = (await fixtureActivity(page.request, subject, headers, body)).activityId;
   }
   const large = { ...body, bank: { ...body.bank, questions: Array.from({ length: 12 }, (_, i) => ({ ...question, id: `large${i}`, explanation: 'Texto de revisión sintético. '.repeat(65) })) } };
   expect(Buffer.byteLength(JSON.stringify(large))).toBeGreaterThan(16384);
-  expect((await page.request.post(`/api/bff/subjects/${subject}/activities`, { headers, data: large })).status()).toBe(201);
+  expect((await page.request.post(`/api/bff/subjects/${subject}/activities`, { headers, data: large })).status()).toBe(404);
+  expect((await page.request.post(`/api/bff/subjects/${subject}/activity-generation`, { headers, data: large })).status()).toBe(413);
+  await fixtureActivity(page.request, subject, headers, body);
   const first = await (await page.request.get(`/api/bff/subjects/${subject}/activities?limit=1`)).json();
   const second = await (await page.request.get(`/api/bff/subjects/${subject}/activities?limit=1&cursor=${first.nextCursor}`)).json();
   expect(first.items).toHaveLength(1); expect(second.items[0].activityId).not.toBe(first.items[0].activityId);

@@ -174,7 +174,7 @@ test('Cuaderno: autorización, visor, cantidades, nombre editable y diseño adap
 });
 
 test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', async ({ page, baseURL }, info) => {
-  test.skip(process.env.SIARE_LIVE_GENERATION !== '1' || info.project.name !== 'desktop', 'Requiere un proveedor de IA configurado y usa únicamente material sintético.');
+  test.skip(process.env.SIARE_LIVE_GENERATION !== '1', 'Requiere un proveedor de IA configurado y usa únicamente material sintético.');
   test.setTimeout(240_000);
   const { headers, root, notebook, id } = await setup(page, baseURL!);
   const upload = await page.request.post(`/api/files/subjects/${id}/documents`, {
@@ -192,6 +192,7 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
   const matrix = mobile ? [{ type: 'QUIZ', count: 10 }, { type: 'CROSSWORD', count: 4 }] as const
     : [{ type: 'QUIZ', count: 5 }, { type: 'QUIZ', count: 15 }] as const;
   let quizNumber = 0;
+  const startedAt = new Date(Date.now() - 60_000).toISOString();
   const published: string[] = [];
   for (const { type, count } of matrix) {
     const quiz = type === 'QUIZ', kind = quiz ? 'Quiz' : 'Crucigrama';
@@ -232,17 +233,17 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
       const rejected = waitForGeneration();
       await generate.click();
       expect((await rejected).status()).toBe(502);
-      await expect(page.getByRole('alert')).toContainText('No pudimos preparar una actividad válida');
+      await expect(page.locator('.notice.error[role=alert]')).toContainText('No pudimos preparar una actividad válida');
       await expect(nameField).toHaveValue(title);
       await expect(selected).toBeChecked();
-      await expect(form.getByRole('radio', { name: '5 preguntas' })).toBeChecked();
+      await expect(form.getByRole('radio', { name: '5 preguntas', exact: true })).toBeChecked();
       const lost = waitForGeneration();
       await generate.click();
       await expect(page.getByRole('progressbar', { name: 'Creando tu actividad' })).toBeVisible();
       await page.screenshot({ path: `${output}/generando-quiz-${info.project.name}.png`, fullPage: true });
       const response = await lost;
       if (response.status() !== 504) throw Error(`Gemini real: HTTP ${response.status()} ${(await response.json()).code}`);
-      await expect(page.getByRole('alert')).toContainText('Se interrumpió la conexión');
+      await expect(page.locator('.notice.error[role=alert]')).toContainText('Se interrumpió la conexión');
       await expect(nameField).toHaveValue(title);
     }
 
@@ -263,7 +264,8 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     published.push(activity.activityId);
     const player = page.locator('[data-study-player]');
     await expect(player.getByRole('heading', { name: title, exact: true })).toBeVisible();
-    await expect(page.getByText(/marcar opción.+como correcta|guardar cambios|confirmo la publicación|borrador generado/i)).toHaveCount(0);
+    await expect(page.getByText(/marcar opción.+como correcta|confirmo la publicación|borrador generado/i)).toHaveCount(0);
+    await expect(player.getByRole('button', { name: /guardar cambios|publicar actividad/i })).toHaveCount(0);
     await expect(player.getByText('Respuesta esperada', { exact: false })).toHaveCount(0);
     const catalog = await (await page.request.get(`${root}/activities`)).json();
     expect(catalog.items.map((item: { activityId: string }) => item.activityId).sort()).toEqual([...published].sort());
@@ -301,18 +303,18 @@ test('Cuaderno: genera y publica quiz y crucigrama con los servicios activos', a
     const feedback = player.getByRole('region', { name: 'Resultado de la actividad' });
     await expect(feedback.getByRole('heading', { name: 'Así te fue' })).toBeVisible();
     await expect(feedback.getByText('Duración', { exact: true })).toBeVisible();
-    await feedback.locator('details summary').first().click();
-    await expect(feedback.getByText('Explicación', { exact: true })).toBeVisible();
+    const reviewed = feedback.locator('details').first();
+    await reviewed.locator('summary').click();
+    await expect(reviewed.getByText('Explicación', { exact: true })).toBeVisible();
     expect(await (await page.request.get(`${attempts}/${evaluation.attemptId}`)).json()).toEqual(evaluation);
 
     await expect.poll(async () => {
       const progress = await (await page.request.get(`${root}/progress`)).json();
       return progress.items?.some((item: { activityId: string; attemptCount: number }) => item.activityId === activity.activityId && item.attemptCount === 1);
     }, { timeout: 25_000 }).toBe(true);
-    const from = new Date(Date.parse(evaluation.occurredAt) - 60_000).toISOString();
     const to = new Date(Date.parse(evaluation.occurredAt) + 60_000).toISOString();
     await expect.poll(async () => {
-      const analytics = await (await page.request.get(`${root}/indicators`, { params: { from, to } })).json();
+      const analytics = await (await page.request.get(`${root}/indicators`, { params: { from: startedAt, to } })).json();
       return analytics.indicators?.attemptCount;
     }, { timeout: 25_000 }).toBe(published.length);
     await expect.poll(async () => {

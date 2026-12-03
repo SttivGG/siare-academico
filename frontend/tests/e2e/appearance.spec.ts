@@ -1,4 +1,4 @@
-import { openNotebookTool, startNotebookAttempt } from './notebook';
+import { fixtureActivity, openNotebookTool, startNotebookAttempt } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -168,7 +168,7 @@ test('ST-03/04/05: real Quiz and Crossword components retain nodes and answers w
   const question={id:'q1',prompt:'Pregunta revisada',options:[{id:'a',text:'Primera opción'},{id:'b',text:'Segunda opción'}],correctOptionId:'a',explanation:'Banco de prueba.',topic:'Repaso'};
   const bank={validated:true,questions:[question,{...question,id:'q2',prompt:'Otra pregunta revisada'}],words:[{id:'w1',answer:'SOL',clue:'Estrella.',topic:'Repaso'},{id:'w2',answer:'LUNA',clue:'Satélite.',topic:'Repaso'}]};
   const ids:string[]=[];
-  for(const type of ['QUIZ','CROSSWORD']){const response=await page.request.post(`/api/bff/subjects/${subject}/activities`,{headers,data:{type,topic:'Repaso',count:2,gridSize:15,bank}});expect(response.status()).toBe(201);ids.push((await response.json()).activityId);}
+  for (const type of ['QUIZ','CROSSWORD']) ids.push((await fixtureActivity(page.request, subject, headers, { type, topic:'Repaso', count:2, gridSize:15, bank })).activityId);
   await page.goto(`/materias/${subject}`);
   await openNotebookTool(page, 'catalog');
   async function open(id:string){const picker=page.locator('.catalog-picker');if(await picker.getAttribute('open')===null)await picker.locator('summary').click();await page.locator(`[data-activity-id="${id}"]`).click();}

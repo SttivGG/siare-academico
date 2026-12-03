@@ -135,13 +135,13 @@ const upstream = createServer(async (req, res) => {
         }
         return reply(200,[...documents.values()].filter(d=>d.subjectId===subject.id).reverse().map(({bytes,...d})=>d));
       }
-      if(parts[2]==='activities'){
-        if(req.method==='POST'){
+      if(parts[2]==='activity-generation' && req.method==='POST'){
           if(subject.archived)return failure(409,'La materia está archivada.');
           const activity={activityId:randomUUID(),subjectId:subject.id,documentId:body.documentId||null,type:body.type,title:body.topic,status:'AVAILABLE',createdAt:now(),content:body.type==='QUIZ'?{questions:body.bank.questions.slice(0,body.count).map(({correctOptionId,explanation,source,...q})=>({...q,source:source?{reference:source.reference}:null}))}:structuredClone(crossword)};
           if(activity.type==='CROSSWORD')activity.content.clues.forEach((clue,i)=>{clue.clue=body.bank.words[i]?.clue||clue.clue;});
           activities.set(activity.activityId,{...activity,bank:body.bank});return reply(201,activity);
-        }
+      }
+      if(parts[2]==='activities'){
         const list=[...activities.values()].filter(a=>a.subjectId===subject.id), limit=Number(url.searchParams.get('limit')||20), cursor=url.searchParams.get('cursor'), offset=cursor?list.findIndex(a=>a.activityId===cursor)+1:0;
         return reply(200,{items:list.slice(offset,offset+limit).map(a=>({activityId:a.activityId,subjectId:a.subjectId,type:a.type,title:a.title,available:true})),nextCursor:list.length>offset+limit?list[offset+limit-1].activityId:null});
       }

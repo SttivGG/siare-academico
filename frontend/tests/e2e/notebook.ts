@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page, type APIRequestContext } from "@playwright/test";
 
 export async function openNotebookTool(page: Page, tool: "practice" | "catalog" | "attempt") {
   await expect(page.locator("[data-workspace-layout]")).toBeVisible();
@@ -13,16 +14,23 @@ export async function openNotebookTool(page: Page, tool: "practice" | "catalog" 
   await expect(page.locator("#learning-title")).toBeAttached();
 }
 
-export async function startNotebookAttempt(page: Page, subject: string, origin: string) {
-  const response = await page.request.post(`/api/bff/subjects/${subject}/activities`, {
-    headers: { Origin: origin, 'X-SIARE-CSRF': '1' },
-    data: { type: 'QUIZ', topic: 'Repaso de prueba', count: 1, gridSize: 15, bank: {
-      validated: true, words: [], questions: [{ id: 'q1', prompt: '¿Cuánto es dos más dos?', topic: 'Repaso de prueba',
-        options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }], correctOptionId: 'a', explanation: 'Suma revisada.' }],
-    } },
+// The loopback test upstream provisions deterministic activities for UI regressions.
+export async function fixtureActivity(request: APIRequestContext, subject: string, headers: Record<string, string>,
+    data: Record<string, unknown>) {
+  test.skip(!process.env.E2E_TEST_SCOPE, 'Deterministic academic fixtures require the isolated browser configuration.');
+  const response = await request.post(`/api/bff/subjects/${subject}/activity-generation`, {
+    headers, data: { ...data, requestId: randomUUID() },
   });
   expect(response.status()).toBe(201);
-  const { activityId } = await response.json();
+  return response.json();
+}
+
+export async function startNotebookAttempt(page: Page, subject: string, origin: string) {
+  const { activityId } = await fixtureActivity(page.request, subject, { Origin: origin, 'X-SIARE-CSRF': '1' },
+    { type: 'QUIZ', topic: 'Repaso de prueba', count: 1, gridSize: 15, bank: {
+      validated: true, words: [], questions: [{ id: 'q1', prompt: '¿Cuánto es dos más dos?', topic: 'Repaso de prueba',
+        options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }], correctOptionId: 'a', explanation: 'Suma revisada.' }],
+    } });
   await openNotebookTool(page, 'catalog');
   if (!(await page.locator('.catalog-picker').getAttribute('open') === '')) await page.locator('.catalog-picker > summary').click();
   await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click();

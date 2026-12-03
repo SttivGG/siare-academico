@@ -1,4 +1,4 @@
-import { openNotebookTool } from './notebook';
+import { fixtureActivity, openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -41,7 +41,7 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
   const question = { id:'q1', prompt:'Pregunta de teclado', options:[{id:'a',text:'Primera opción'},{id:'b',text:'Segunda opción'}],correctOptionId:'a',explanation:'Evaluación del servidor.',topic:'Repaso' };
   const bank = { validated:true,questions:[question,{...question,id:'q2',prompt:'Segunda pregunta'}],words:[{id:'w1',answer:'SOL',clue:'Estrella del sistema solar.',topic:'Repaso'},{id:'w2',answer:'LUNA',clue:'Satélite de la Tierra.',topic:'Repaso'}] };
   async function create(type: string) {
-    const response = await page.request.post(`/api/bff/subjects/${id}/activities`,{headers,data:{type,topic:'Repaso',count:2,gridSize:15,bank}}); expect(response.status()).toBe(201); return (await response.json()).activityId;
+    return (await fixtureActivity(page.request, id, headers, { type, topic:'Repaso', count:2, gridSize:15, bank })).activityId;
   }
   const quiz = await create('QUIZ'), crossword = await create('CROSSWORD');
   await page.goto(`/materias/${id}`); await openNotebookTool(page, 'catalog');

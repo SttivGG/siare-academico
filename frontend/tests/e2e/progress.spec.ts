@@ -1,3 +1,4 @@
+import { fixtureActivity } from './notebook';
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -55,8 +56,7 @@ test('Sorvo and the BFF protect progress and forward only the scoped GET queries
 
 test('dashboard reads progress and indicators for the selected subject and UTC period', async ({ page, browser, baseURL }, info) => {
   const fixture = baseURL === 'http://127.0.0.1:3137' && Boolean(process.env.E2E_TEST_SCOPE);
-  const recovery = baseURL === 'http://127.0.0.1:3138' && process.env.E2E_H7_RECOVERY === 'true';
-  test.skip(!fixture && !recovery, 'Requires the isolated release fixture or an explicitly enabled H7 recovery on port 3138.');
+  test.skip(!fixture, 'The real H7 pipeline is covered by notebook-generation.spec.ts. This test uses deterministic progress fixtures.');
   const { request } = page;
   const headers = await login(request, baseURL!);
   async function createSubject(name: string) {
@@ -68,14 +68,12 @@ test('dashboard reads progress and indicators for the selected subject and UTC p
   const empty = await createSubject('Materia vacía H7');
   const root = `/api/bff/subjects/${subject}`;
   const title = 'Repaso de progreso H7';
-  const quiz = await request.post(`${root}/activities`, { headers, data: {
+  const { activityId } = await fixtureActivity(request, subject, headers, {
     type: 'QUIZ', topic: title, count: 1, gridSize: 15, bank: { validated: true, words: [], questions: [{
       id: 'q1', topic: title, prompt: '¿Cuánto es dos más dos?', correctOptionId: 'a', explanation: 'Dos más dos es cuatro.',
       options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }],
     }] },
-  } });
-  expect(quiz.status()).toBe(201);
-  const { activityId } = await quiz.json();
+  });
   const data = { idempotencyKey: randomUUID(), answers: { q1: 'a' }, durationMs: 95_000 };
   const submissions = await Promise.all([1, 2].map(() => request.post(`/api/bff/activities/${activityId}/submissions`, { headers, data })));
   for (const response of submissions) expect(response.status()).toBe(200);

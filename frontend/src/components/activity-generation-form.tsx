@@ -51,13 +51,7 @@ export function ActivityGenerationForm({ settings, suggestedTitle, nameError, do
         <p>Convierte tus apuntes y lecturas en una práctica para estudiar a tu ritmo.</p></div>
       <span className={styles.bannerIcon}><Icon name="spark" /></span>
     </header>
-    {busy && <div className={styles.generating}>
-      <span className={styles.generatingIcon} aria-hidden="true"><Icon name={choice.icon} /></span>
-      <div><strong>{recovering ? "Recuperando tu actividad" : "Creando tu actividad"}</strong>
-        {generating && <p>Preparamos tu material y comprobamos el contenido antes de abrirlo para que empieces a resolver.</p>}
-        <progress aria-label={recovering ? "Recuperando tu actividad" : "Creando tu actividad"} /></div>
-    </div>}
-    <form className={styles.form} aria-labelledby={titleId} aria-busy={busy} onSubmit={onSubmit}>
+    <form className={styles.form} aria-labelledby={titleId} onSubmit={onSubmit}>
       <fieldset className={styles.step} disabled={busy}>
         <legend><span>1</span> Elige una actividad</legend>
         <div className={styles.types}>
@@ -127,6 +121,12 @@ export function ActivityGenerationForm({ settings, suggestedTitle, nameError, do
         </div>
       </fieldset>
 
+      {busy && <div className={styles.generating}>
+        <span className={styles.generatingIcon} aria-hidden="true"><Icon name={choice.icon} /></span>
+        <div><strong>{recovering ? "Recuperando tu actividad" : "Creando tu actividad"}</strong>
+          {generating && <p>Preparamos tu material y comprobamos el contenido antes de abrirlo para que empieces a resolver.</p>}
+          <progress aria-label={recovering ? "Recuperando tu actividad" : "Creando tu actividad"} /></div>
+      </div>}
       <footer className={styles.footer}>
         <div className={styles.summary}>
           <strong>{name.trim() || choice.name}</strong>

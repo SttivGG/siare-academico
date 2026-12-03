@@ -1,4 +1,4 @@
-import { openNotebookTool } from './notebook';
+import { fixtureActivity, openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -25,7 +25,7 @@ test('H6-4: academic loading, upload, processing, pending attempt, lookup and ar
  const processURL=`**/api/bff/documents/${docId}/process`;gate=new Promise<void>(resolve=>{release=resolve;});await page.route(processURL,async route=>{const response=await route.fetch();await gate;await route.fulfill({response});});await panel('Fuentes');await page.getByRole('button',{name:'Procesar',exact:true}).click();await capture(['W04'],'documento-procesar-pendiente','Fuentes');release();await expect(page.getByText('Texto disponible',{exact:true})).toBeVisible({timeout:60_000});await page.unroute(processURL);
  await page.getByRole('button',{name:'Ver documento estados-sinteticos.pdf',exact:true}).click();await panel('Aprendizaje');await capture(['W05'],'lectura-real','Aprendizaje');
  const bank={validated:true,questions:[{id:'q1',prompt:'¿Cuánto es dos más dos?',options:[{id:'a',text:'cuatro'},{id:'b',text:'cinco'}],correctOptionId:'a',explanation:'Suma revisada.',topic:'Repaso'}],words:[]};
- const activityResponse=await page.request.post(`/api/bff/subjects/${subject.id}/activities`,{headers,data:{type:'QUIZ',topic:'Repaso',count:1,gridSize:15,bank}});expect(activityResponse.status()).toBe(201);const activity=await activityResponse.json();
+ const activity=await fixtureActivity(page.request, subject.id, headers, { type:'QUIZ', topic:'Repaso', count:1, gridSize:15, bank });
  await openNotebookTool(page, 'catalog');await page.getByRole('button',{name:'Actualizar catálogo',exact:true}).click();await expect(page.locator(`.activity-card[data-activity-id="${activity.activityId}"]`)).toBeVisible();await capture(['W06'],'catalogo-real','Aprendizaje');await page.locator(`.activity-card[data-activity-id="${activity.activityId}"]`).click();await page.getByRole('radio',{name:'cuatro',exact:true}).check();
  const submissions=`**/api/bff/activities/${activity.activityId}/submissions`;gate=new Promise<void>(resolve=>{release=resolve;});await page.route(submissions,async route=>{const response=await route.fetch();await gate;await route.fulfill({response});});await page.getByRole('button',{name:'Finalizar y calificar',exact:true}).click();await expect(page.getByRole('button',{name:'Obteniendo evaluación…'})).toBeVisible();await capture(['W10'],'envio-pendiente-respuesta-real','Aprendizaje');release();await expect(page.getByRole('region',{name:'Resultado de la actividad'})).toBeVisible();await page.unroute(submissions);
  await page.getByRole('button',{name:/Volver al Cuaderno/}).click();

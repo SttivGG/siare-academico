@@ -26,12 +26,13 @@ const upstream = createServer(async (req,res)=>{
   }
   if(/^subjects\/[^/]+$/.test(path))return reply(200,subjects.get(path.split('/')[1]));
   if(path.endsWith('/documents'))return reply(200,[]);
-  if(/^subjects\/[^/]+\/activities$/.test(path)){
+  if(/^subjects\/[^/]+\/activity-generation$/.test(path) && req.method==='POST'){
     const subjectId=path.split('/')[1];
-    if(req.method==='POST'){
       const activity={activityId:randomUUID(),subjectId,documentId:null,type:body.type,title:body.topic,status:'AVAILABLE',createdAt:new Date().toISOString(),content:body.type==='QUIZ'?{questions:body.bank.questions.slice(0,body.count).map(({correctOptionId,explanation,...question})=>question)}:crossword.content};
       activities.set(activity.activityId,activity);return reply(201,activity);
-    }
+  }
+  if(/^subjects\/[^/]+\/activities$/.test(path)){
+    const subjectId=path.split('/')[1];
     return reply(200,{items:[...activities.values()].filter(a=>a.subjectId===subjectId).map(({activityId,subjectId,type,title})=>({activityId,subjectId,type,title,available:true})),nextCursor:null});
   }
   if(/^activities\/[^/]+$/.test(path))return reply(200,activities.get(path.split('/')[1]));

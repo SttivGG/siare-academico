@@ -28,4 +28,4 @@ Los intentos siguen pasando por la evaluación de Spring y el outbox. H7-C consu
 
 ## Verificación de navegador
 
-La prueba `frontend/tests/e2e/notebook-generation.spec.ts` usa documentos sintéticos y el despliegue real en 3100. Reparte Quiz de 5 y 15 preguntas en escritorio, Quiz de 10 y Crucigrama en móvil. Comprueba además autorización, visor PDF, nombre editable, pérdida de respuesta posterior a la publicación, reintento y resultados.
+Con `SIARE_LIVE_GENERATION=1`, la prueba `frontend/tests/e2e/notebook-generation.spec.ts` usa documentos sintéticos y el despliegue real en 3100. Reparte Quiz de 5 y 15 preguntas en escritorio, Quiz de 10 y Crucigrama en móvil. Comprueba además autorización, visor PDF, nombre editable, pérdida de respuesta posterior a la publicación, reintento y resultados.
