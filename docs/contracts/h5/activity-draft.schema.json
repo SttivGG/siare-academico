@@ -985,6 +985,11 @@
         "generatorVersion"
       ],
       "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
         "draftId": {
           "type": "string",
           "format": "uuid",
@@ -1139,10 +1144,7 @@
         "requestId",
         "documentIds",
         "type",
-        "topic",
-        "count",
-        "gridSize",
-        "externalProcessingConsent"
+        "count"
       ],
       "properties": {
         "requestId": {
@@ -1181,7 +1183,13 @@
           "maximum": 25
         },
         "externalProcessingConsent": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Legacy field. Permission is verified against each document's current authorization."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
         }
       }
     }

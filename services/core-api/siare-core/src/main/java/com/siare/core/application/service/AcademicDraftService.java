@@ -4,6 +4,7 @@ import com.siare.core.application.port.in.*;
 import com.siare.core.application.port.out.*;
 import com.siare.core.domain.activity.ActivityBank;
 import com.siare.core.domain.activity.ActivityException;
+import com.siare.core.domain.activity.ActivityFamily;
 import com.siare.core.domain.activity.GenerationRequest;
 import com.siare.core.domain.draft.*;
 import com.siare.core.domain.draft.AcademicDraft.*;
@@ -41,7 +42,7 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
         });
     }
     @Override public View generate(UUID owner, UUID subject, Generation input) {
-        generation.authorize(owner, subject);
+        var activeSubject = generation.authorize(owner, subject);
         generation.validateInput(input);
         var previous = drafts.find(input.requestId(), false);
         if (previous.isPresent()) return replay(owner, subject, input, previous.get());
@@ -50,7 +51,7 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
             if (previous.isPresent()) return replay(owner, subject, input, previous.get());
             var selection = generation.select(owner, subject, input);
             var captured = generation.capture(owner, subject, selection, input.requestId());
-            var response = generation.generate(captured.request());
+            var response = generation.generate(owner, input.documentIds(), captured.request());
             try { preview(subject, selection, response.draft(), captured.sources()); }
             catch (ActivityException ex) {
                 LOG.warn("draft_preview requestId={} code={}", input.requestId(), ex.code());
@@ -66,8 +67,14 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
                 var existing = drafts.find(input.requestId(), true);
                 if (existing.isPresent()) return replay(owner, subject, input, existing.get());
                 currentSources(draft);
-                drafts.insert(draft);
-                return view(draft);
+                var named = draft;
+                if (input.usesAutomaticNaming()) {
+                    long number = drafts.allocateNumber(subject, input.type());
+                    String title = input.title() == null ? defaultTitle(activeSubject.name(), input.type(), number) : input.title();
+                    named = draft.named(title, input.title());
+                }
+                drafts.insert(named);
+                return view(named);
             });
         }
     }
@@ -75,11 +82,20 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
         if (!owner.equals(draft.owner()) || !subject.equals(draft.subject())) throw failure(409, "IDEMPOTENCY_CONFLICT");
         var selection = draft.selection();
         if (!selection.documents().stream().map(DocumentSelection::documentId).toList().equals(input.documentIds())
-                || selection.type() != input.type() || !selection.topic().equals(input.topic())
-                || selection.count() != input.count() || selection.gridSize() != input.gridSize())
+                || selection.type() != input.type() || !selection.topic().equals(input.academicScope())
+                || selection.count() != input.count() || selection.gridSize() != input.effectiveGridSize()
+                || (draft.displayTitle() != null) != input.usesAutomaticNaming()
+                || !Objects.equals(draft.requestedTitle(), input.title()))
             throw failure(409, "IDEMPOTENCY_CONFLICT");
         available(draft);
         return view(draft);
+    }
+    @Override public String suggestedTitle(UUID owner, UUID subject, ActivityFamily family) {
+        var activeSubject = generation.authorize(owner, subject);
+        return defaultTitle(activeSubject.name(), family, drafts.nextNumber(subject, family));
+    }
+    private String defaultTitle(String subject, ActivityFamily family, long number) {
+        return subject + " - " + (family == ActivityFamily.QUIZ ? "Quiz" : "Crucigrama") + " " + number;
     }
     @Override public View get(UUID owner, UUID id) { var d = owned(owner, id, false); available(d); return view(d); }
     @Override public View revise(UUID owner, UUID id, int expected, Bank bank) {
@@ -117,10 +133,12 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
             var snapshot = currentSources(d);
             validate(snapshot.request(), d.response().draft());
             var s = d.selection();
-            var bank = toBank(d.response().draft(), snapshot.sources());
+            String topic = d.displayTitle() == null ? s.topic() : generation.academicTopic(s);
+            var bank = toBank(d.response().draft(), snapshot.sources(), topic);
             var saved = snapshot.sources().isEmpty()
                     ? activities.create(owner, d.subject(), s.type(), s.documentId(), s.topic(), bank, s.count(), s.gridSize())
-                    : activities.publishReviewedBank(owner, d.subject(), s.type(), s.documentId(), s.topic(), bank, s.count(), s.gridSize());
+                    : activities.publishReviewedBank(owner, d.subject(), s.type(), s.documentId(), topic, bank, s.count(), s.gridSize(),
+                            d.displayTitle() == null ? topic : d.displayTitle());
             // Mongo cannot enlist in this MySQL transaction. Detect observed changes and roll back H3.
             currentSources(d); available(d);
             if (!drafts.markPublished(id, expected, key, fingerprint, saved.activityId(), clock.instant()))
@@ -183,21 +201,21 @@ public final class AcademicDraftService implements AcademicDraftUseCase {
         }
         // Claims always refer to original revision 1. A later revision has no ML quality declaration.
         return new View(d.id(), d.subject(), s.documentId(), s.extractionVersion(), s.type(), s.topic(), s.count(), s.gridSize(),
-                d.revision(), d.expiresAt(), "AWAITING_REVIEW", r.draft(), r.quality(), 1, r.warnings(), r.generatorVersion(), sources);
+                d.revision(), d.expiresAt(), "AWAITING_REVIEW", r.draft(), r.quality(), 1, r.warnings(), r.generatorVersion(), sources, d.displayTitle());
     }
     private void preview(UUID subject, Selection selection, Bank bank, List<DocumentReference> sources) {
         factory.generate(selection.type(), new GenerationRequest(subject.toString(), selection.topic(),
-                toBank(bank, sources), selection.count(), selection.gridSize()));
+                toBank(bank, sources, selection.topic()), selection.count(), selection.gridSize()));
     }
     private ActivityBank.Source source(Source s, List<DocumentReference> sources) {
         if (sources.isEmpty()) return new ActivityBank.Source(s.reference(), s.fragmentIndex(), s.quote());
         var document = sources.get(s.fragmentIndex());
         return new ActivityBank.Source(s.reference(), document.fragmentIndex(), s.quote(), document.documentId());
     }
-    private ActivityBank toBank(Bank draft, List<DocumentReference> sources) {
+    private ActivityBank toBank(Bank draft, List<DocumentReference> sources, String topic) {
         return new ActivityBank(true, draft.questions().stream().map(q -> new ActivityBank.Question(q.id(), q.prompt(),
-                q.options().stream().map(o -> new ActivityBank.Option(o.id(), o.text())).toList(), q.correctOptionId(), q.topic(), source(q.source(), sources), q.explanation())).toList(),
-                draft.words().stream().map(w -> new ActivityBank.Word(w.id(), w.answer(), w.clue(), w.topic(), source(w.source(), sources))).toList());
+                q.options().stream().map(o -> new ActivityBank.Option(o.id(), o.text())).toList(), q.correctOptionId(), topic, source(q.source(), sources), q.explanation())).toList(),
+                draft.words().stream().map(w -> new ActivityBank.Word(w.id(), w.answer(), w.clue(), topic, source(w.source(), sources))).toList());
     }
     private String publicationFingerprint(UUID id, int revision) {
         try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest((id + ":" + revision + ":true").getBytes(StandardCharsets.UTF_8))); }

@@ -42,6 +42,8 @@ class AcademicDraftServiceTests {
                 2, fixture.extractionWarnings(), "READY"));
         when(documents.find(fixture.documentId())).thenAnswer(invocation -> Optional.ofNullable(metadata.get()));
         when(documents.content(eq(fixture.documentId()), any())).thenAnswer(invocation -> Optional.of(content.get()));
+        when(documents.permissions(owner, List.of(fixture.documentId()))).thenReturn(Map.of(fixture.documentId(),
+                DocumentAiPermission.grant(owner, DocumentAiPermission.NOTICE_VERSION, now)));
         when(generator.generate(any())).thenAnswer(invocation -> echo(invocation.getArgument(0)));
         selection = new Selection(fixture.documentId(), fixture.extractionVersion(), fixture.type(), fixture.topic(), 1, 15, List.of(0));
         service = new GenerateAcademicDraftService(identities, subjects, documents, generator, new DraftAdmission(clock));

@@ -2,6 +2,7 @@ export const DOCUMENT_EXTENSIONS = ["pdf", "docx", "pptx", "jpg", "jpeg", "png"]
 export const DEFAULT_MAX_BYTES = 15 * 1024 * 1024;
 
 export const DOCUMENT_ERROR_MESSAGES: Record<string, string> = {
+  INVALID_AI_NOTICE: "Vuelve a abrir el aviso de autorización para revisar las condiciones actuales.",
   ACTIVE_CONTENT: "El PDF contiene acciones o scripts no permitidos. Exporta una copia sin contenido activo.",
   ATTACHMENTS_NOT_ALLOWED: "El PDF contiene archivos adjuntos no admitidos. Usa una copia sin adjuntos.",
   DOCUMENT_QUARANTINED: "El original está en cuarentena hasta completar su procesamiento seguro.",

@@ -200,7 +200,7 @@ function DashboardFilters({ subjects }: { subjects: Subject[] }) {
 export function ProgressDashboard() {
   const { result, refresh } = useDashboardQuery<Subject[]>("subjects");
   return <section className={`panel ${styles.dashboard}`}>
-    <h2>Progreso académico</h2>
+    <h2 id="progreso-academico">Progreso académico</h2>
     {!result && <p className="muted">Cargando materias…</p>}
     {result && !result.data && <QueryError error={result.error} label="materias" retry={refresh} />}
     {result?.data?.length === 0 && <StatusMessage>Crea una <Link href="/materias/nueva">materia</Link> para registrar tus primeros intentos.</StatusMessage>}

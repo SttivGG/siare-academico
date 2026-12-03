@@ -91,6 +91,10 @@ class AcademicDraftLifecycleTests {
                 fixture.fragments().size(), fixture.extractionWarnings(), "READY");
         when(documents.find(fixture.documentId())).thenAnswer(i -> Optional.of(metadata));
         when(documents.content(eq(fixture.documentId()), any())).thenAnswer(i -> Optional.of(content));
+        when(documents.permissions(eq(owner), anyCollection())).thenAnswer(call -> {
+            var id = fixture.documentId();
+            return Map.of(id, DocumentAiPermission.grant(owner, DocumentAiPermission.NOTICE_VERSION, clock.instant()));
+        });
     }
     Selection selection() { return new Selection(fixture.documentId(), fixture.extractionVersion(), fixture.type(), fixture.topic(), fixture.count(), fixture.gridSize(), fixture.fragments().stream().map(Fragment::index).toList()); }
     AcademicDraftUseCase.View create() { return service.create(owner, subject, selection()); }
@@ -248,9 +252,9 @@ class AcademicDraftLifecycleTests {
     }
     @Test void generationChecksConsentOwnershipAndReadyBeforeCallingProvider() {
         var original = metadata;
-        var missingConsent = new Generation(UUID.randomUUID(), List.of(original.documentId()), fixture.type(), fixture.topic(), 1, 15, false);
-        code(() -> service.generate(owner, subject, missingConsent), "CONSENT_REQUIRED");
         var input = new Generation(UUID.randomUUID(), List.of(original.documentId()), fixture.type(), fixture.topic(), 1, 15, true);
+        when(documents.permissions(owner, input.documentIds())).thenReturn(Map.of());
+        code(() -> service.generate(owner, subject, input), "DOCUMENT_AI_PERMISSION_REQUIRED");
         metadata = new DocumentMetadata(original.documentId(), subject, foreign, original.gridfsId(), original.originalFilename(),
                 original.contentType(), original.sizeBytes(), original.checksum(), DocumentStatus.READY, original.createdAt(),
                 original.processedAt(), null, original.operationId(), null);
@@ -281,6 +285,10 @@ class AcademicDraftLifecycleTests {
         }, new DraftAdmission(clock));
         var lifecycle = new AcademicDraftService(generator, drafts, activities, tx, clock);
         var input = new Generation(UUID.randomUUID(), List.of(fixture.documentId(), other), fixture.type(), fixture.topic(), 1, 15, true);
+        code(() -> lifecycle.generate(owner, subject, input), "DOCUMENT_AI_PERMISSION_REQUIRED");
+        assertThat(calls.get()).isZero();
+        var grant = DocumentAiPermission.grant(owner, DocumentAiPermission.NOTICE_VERSION, clock.instant());
+        when(documents.permissions(owner, input.documentIds())).thenReturn(Map.of(fixture.documentId(), grant, other, grant));
         var initial = lifecycle.generate(owner, subject, input);
         assertThat(lifecycle.generate(owner, subject, input)).isEqualTo(initial);
         assertThat(calls.get()).isEqualTo(1);
@@ -296,6 +304,55 @@ class AcademicDraftLifecycleTests {
         var question = revised.draft().questions().getFirst();
         var result = activities.submit(owner, saved.activityId(), UUID.randomUUID(), Map.of(question.id(), question.correctOptionId()), 800);
         assertThat(activities.result(owner, saved.activityId(), result.attemptId()).score()).isEqualTo(1.0);
+    }
+    @Test void namesArePersistentAndIndependentOfTopicAndRetriedGeneration() throws Exception {
+        var key = UUID.randomUUID();
+        var ids = List.of(fixture.documentId());
+        var custom = new Generation(key, ids, ActivityFamily.QUIZ, null, 1, null, null, "Mi repaso");
+        String suggested = "H5D pruebas - Quiz ";
+        String namePath = "/api/v1/subjects/" + subject + "/activity-drafts/name/QUIZ";
+        mvc.perform(get(namePath).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.title").value(suggested + "1"));
+        var draft = service.generate(owner, subject, custom);
+        assertThat(draft.title()).isEqualTo("Mi repaso");
+        assertThat(service.generate(owner, subject, custom)).isEqualTo(draft);
+        assertThat(service.suggestedTitle(owner, subject, ActivityFamily.QUIZ)).isEqualTo(suggested + "2");
+        assertThat(service.suggestedTitle(owner, subject, ActivityFamily.CROSSWORD)).endsWith("Crucigrama 1");
+        var revised = service.revise(owner, key, 1, edited(draft.draft()));
+        when(documents.permissions(owner, ids)).thenReturn(Map.of());
+        var published = service.publish(owner, key, revised.draftRevision(), true, key).activity();
+        assertThat(activities.get(owner, published.activityId()).title()).isEqualTo("Mi repaso");
+        assertThat(published.topic()).isEqualTo("synthetic");
+        var automatic = new Generation(UUID.randomUUID(), ids, ActivityFamily.QUIZ, null, 1, null, null, null);
+        code(() -> service.generate(owner, subject, automatic), "DOCUMENT_AI_PERMISSION_REQUIRED");
+        assertThat(service.suggestedTitle(owner, subject, ActivityFamily.QUIZ)).isEqualTo(suggested + "2");
+        when(documents.permissions(owner, ids)).thenReturn(Map.of(fixture.documentId(),
+                DocumentAiPermission.grant(owner, DocumentAiPermission.NOTICE_VERSION, clock.instant())));
+        assertThat(service.generate(owner, subject, automatic).title()).isEqualTo(suggested + "2");
+    }
+    @Test void concurrentGeneratorsAllocateDistinctNumbersEvenWhenTheyReadTheSameSuggestion() throws Exception {
+        var running = new CountDownLatch(2);
+        AcademicDraftGenerator producer = request -> {
+            running.countDown();
+            try {
+                if (!running.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Expected both generators");
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+            return echo(request);
+        };
+        var multipleProcesses = new ArrayList<AcademicDraftService>();
+        for (int i = 0; i < 2; i++)
+            multipleProcesses.add(new AcademicDraftService(new GenerateAcademicDraftService(identities, subjects, documents,
+                    producer, new DraftAdmission(clock)), drafts, activities, tx, clock));
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var jobs = multipleProcesses.stream().map(instance -> workers.submit(() -> instance.generate(owner, subject,
+                    new Generation(UUID.randomUUID(), List.of(fixture.documentId()), ActivityFamily.QUIZ, null, 1, null, null, null)))).toList();
+            assertThat(List.of(jobs.getFirst().get(10, TimeUnit.SECONDS).title(), jobs.getLast().get(10, TimeUnit.SECONDS).title()))
+                    .containsExactlyInAnyOrder("H5D pruebas - Quiz 1", "H5D pruebas - Quiz 2");
+        }
+        assertThat(service.suggestedTitle(owner, subject, ActivityFamily.QUIZ)).endsWith("Quiz 3");
     }
     @Test void changedVersionNotReadyAndReassignedDocumentBlockPublication() {
         var view = create(); var original = metadata;

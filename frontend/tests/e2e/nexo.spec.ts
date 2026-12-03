@@ -64,14 +64,12 @@ test('theme, account and responsive navigation preserve the live form, academic 
   const { id } = await createStudent(page, baseURL!); const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(`/materias/${id}`);
-  await openNotebookTool(page, 'bank');
-  await page.getByLabel('Tema exacto del banco', { exact: true }).fill('Borrador que conserva su propietario');
-  await page.getByLabel('Editar banco JSON').fill('{"borrador":"sin publicar"}');
+  await openNotebookTool(page, 'practice');
+  await page.getByLabel('Nombre de la actividad').fill('Práctica sin publicar');
   await chooseTheme(page, 'dark');
   for (const width of [1440,1024,390,320,1440]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(page.getByLabel('Editar banco JSON')).toHaveValue('{"borrador":"sin publicar"}');
-    await expect(page.getByLabel('Tema exacto del banco', { exact: true })).toHaveValue('Borrador que conserva su propietario');
+    await expect(page.getByLabel('Nombre de la actividad')).toHaveValue('Práctica sin publicar');
   }
   let archived = 0;
   page.on('request', request => { if (request.method() === 'PATCH' && request.url().endsWith('/archive')) archived++; });
@@ -87,7 +85,7 @@ test('theme, account and responsive navigation preserve the live form, academic 
   await page.getByRole('button', { name: 'Archivar materia', exact: true }).click();
   await dialog.getByRole('button', { name: 'Cancelar', exact: true }).click();
   expect(archived).toBe(0);
-  await expect(page.getByLabel('Editar banco JSON')).toHaveValue('{"borrador":"sin publicar"}');
+  await expect(page.getByLabel('Nombre de la actividad')).toHaveValue('Práctica sin publicar');
   await chooseTheme(page, 'light');
   await page.getByRole('button', { name: 'Archivar materia', exact: true }).click();
   if (info.project.name === 'desktop') await page.screenshot({ path: `${output}/W13-light-1440x900.png` });

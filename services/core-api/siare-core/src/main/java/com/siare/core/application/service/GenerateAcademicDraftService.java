@@ -60,8 +60,7 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
         try { DraftEvidence.request(request); }
         catch (DraftGenerationException error) { throw new DraftGenerationException(400, "INVALID_DRAFT_REQUEST"); }
         try (var lease = admission.acquire(owner)) {
-            Response result = generator.generate(request);
-            DraftEvidence.response(request, result);
+            Response result = generate(owner, List.of(selection.documentId()), request);
             authorize(owner, subject);
             Snapshot after;
             try { after = snapshot(owner, subject, selection.documentId()); }
@@ -79,7 +78,7 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
         var documents = new ArrayList<DocumentSelection>();
         var candidates = new ArrayList<List<ExtractedContent.Fragment>>();
         var snapshots = input.documentIds().stream().map(id -> snapshot(owner, subject, id)).toList();
-        var tokens = Arrays.stream(input.topic().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
+        var tokens = Arrays.stream(input.topic() == null ? new String[0] : input.topic().toLowerCase(Locale.ROOT).split("[^\\p{L}\\p{N}]+"))
                 .filter(token -> token.length() >= 3).distinct().toList();
         for (Snapshot snapshot : snapshots) {
             var fragments = snapshot.content().fragments().stream()
@@ -109,21 +108,44 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
             documents.add(new DocumentSelection(metadata.documentId(), version(metadata), indexes.get(i).stream().sorted().toList()));
         }
         var primary = documents.getFirst();
-        return new Selection(primary.documentId(), primary.extractionVersion(), input.type(), input.topic(),
-                input.count(), input.gridSize(), primary.fragmentIndexes(), documents);
+        return new Selection(primary.documentId(), primary.extractionVersion(), input.type(), input.academicScope(),
+                input.count(), input.effectiveGridSize(), primary.fragmentIndexes(), documents);
     }
 
     public void validateInput(Generation input) {
         if (input == null || input.requestId() == null || input.documentIds() == null
                 || input.documentIds().isEmpty() || input.documentIds().size() > MAX_DOCUMENTS
                 || input.documentIds().stream().anyMatch(Objects::isNull) || new HashSet<>(input.documentIds()).size() != input.documentIds().size()
-                || input.type() == null || input.topic() == null || input.topic().isBlank()
-                || input.topic().length() > 100 || !input.topic().equals(input.topic().strip())
-                || PERSONAL.matcher(input.topic()).find() || input.gridSize() < 5 || input.gridSize() > 25
+                || input.type() == null || input.topic() != null && (input.topic().isBlank()
+                    || input.topic().length() > 100 || !input.topic().equals(input.topic().strip()) || PERSONAL.matcher(input.topic()).find())
+                || input.effectiveGridSize() < 5 || input.effectiveGridSize() > 25
+                || input.title() != null && (input.title().isBlank() || input.title().length() > 160
+                    || !input.title().equals(input.title().strip()) || input.title().codePoints().anyMatch(Character::isISOControl))
                 || input.count() < (input.type().name().equals("QUIZ") ? 1 : 2)
                 || input.count() > (input.type().name().equals("QUIZ") ? 50 : 12))
             throw new DraftGenerationException(400, "INVALID_DRAFT_REQUEST");
-        if (!input.externalProcessingConsent()) throw new DraftGenerationException(400, "CONSENT_REQUIRED");
+    }
+
+    private void requirePermissions(UUID owner, Collection<UUID> ids) {
+        var permissions = documents.permissions(owner, ids);
+        if (ids.stream().anyMatch(id -> !permissions.containsKey(id) || !permissions.get(id).permits(owner)))
+            throw new DraftGenerationException(403, "DOCUMENT_AI_PERMISSION_REQUIRED");
+    }
+
+    /** Keep human-readable material names inside Spring. The external scope stays generic. */
+    public String academicTopic(Selection selection) {
+        var titles = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+        for (var source : selection.documents()) {
+            var metadata = documents.find(source.documentId()).orElseThrow(GenerateAcademicDraftService::changed);
+            String filename = metadata.originalFilename();
+            String title = filename.substring(0, filename.lastIndexOf('.')).replaceAll("[_-]+", " ").strip();
+            if (!title.isBlank()) titles.add(title);
+        }
+        String topic = String.join(" · ", titles);
+        if (topic.isBlank()) return selection.topic();
+        int end = Math.min(100, topic.length());
+        if (Character.isHighSurrogate(topic.charAt(end - 1))) end--;
+        return topic.substring(0, end).strip();
     }
 
     public Captured capture(UUID owner, UUID subject, Selection selection, UUID requestId) {
@@ -155,7 +177,8 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
         } catch (NoSuchAlgorithmException ex) { throw new IllegalStateException("Snapshot fingerprint unavailable"); }
     }
 
-    public Response generate(Request request) {
+    public Response generate(UUID owner, Collection<UUID> ids, Request request) {
+        requirePermissions(owner, ids);
         var response = generator.generate(request);
         DraftEvidence.response(request, response);
         return response;
@@ -166,13 +189,14 @@ public final class GenerateAcademicDraftService implements GenerateAcademicDraft
         int end = Character.isHighSurrogate(text.charAt(MAX_FRAGMENT_CHARS - 1)) ? MAX_FRAGMENT_CHARS - 1 : MAX_FRAGMENT_CHARS;
         return text.substring(0, end);
     }
-    public void authorize(UUID owner, UUID subject) {
+    public com.siare.core.domain.subject.Subject authorize(UUID owner, UUID subject) {
         if (owner == null) throw new DraftGenerationException(401, "UNAUTHORIZED");
         var access = identities.access(owner);
         if (access == null || !owner.equals(access.userId()) || !access.enabled()) throw new DraftGenerationException(403, "FORBIDDEN");
         var found = subjects.get(owner, subject);
         if (!owner.equals(found.userId())) throw new DraftGenerationException(403, "FORBIDDEN");
         if (found.archived()) throw new DraftGenerationException(409, "SUBJECT_ARCHIVED");
+        return found;
     }
     /** Publication follows the existing identity lock order and prevents mid-commit account disable. */
     public void lockIdentity(UUID owner) {

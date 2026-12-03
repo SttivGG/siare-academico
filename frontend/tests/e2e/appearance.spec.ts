@@ -1,4 +1,4 @@
-import { openNotebookTool } from './notebook';
+import { openNotebookTool, startNotebookAttempt } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -110,7 +110,7 @@ test('appearance: gallery, live tokens, reload, tab synchronization, system and 
 });
 
 for(const denied of [false,true])test(`ST-09/10: bottom account logout ${denied?'reports denied recovery purge':'purges the encrypted recovery copy'}`,async({page,baseURL})=>{
-  const id=await setup(page,baseURL!);await page.goto(`/materias/${id}`);await openNotebookTool(page, 'bank');await page.getByLabel('Editar banco JSON').fill('{"privado":"borrador de prueba"}');
+  const id=await setup(page,baseURL!);await page.goto(`/materias/${id}`);await startNotebookAttempt(page, id, baseURL!);
   await page.getByRole('button',{name:'Habilitar recuperación local',exact:true}).click();await page.getByLabel('Frase local de recuperación').fill('Frase local de pruebas de apariencia');await page.getByLabel('Autorizo una copia local cifrada').check();await page.getByRole('button',{name:'Habilitar copia cifrada',exact:true}).click();
   await page.getByRole('button',{name:'Guardar copia ahora',exact:true}).click();await expect(page.locator('.academic-recovery > p')).toContainText('Copia cifrada guardada');
   if(denied)await page.evaluate(()=>{Object.defineProperty(indexedDB,'open',{configurable:true,value:()=>{throw new DOMException('test denied','SecurityError');}});});
@@ -121,20 +121,20 @@ for(const denied of [false,true])test(`ST-09/10: bottom account logout ${denied?
   if(!denied){const count=await page.evaluate(()=>new Promise<number>(resolve=>{const request=indexedDB.open('siare-academic-recovery',1);request.onsuccess=()=>{const db=request.result,query=db.transaction('copies').objectStore('copies').count();query.onsuccess=()=>{db.close();resolve(query.result);};};}));expect(count).toBe(0);}
 });
 
-test('appearance: bank DOM and review survive rail and cross-tab appearance updates',async({page,context,baseURL})=>{
+test('appearance: the generation form survives rail and cross-tab appearance updates',async({page,context,baseURL})=>{
   const id=await setup(page,baseURL!);await page.setViewportSize({width:1440,height:900});await page.goto(`/materias/${id}`);
-  await openNotebookTool(page, 'bank');
-  const editor=page.getByLabel('Editar banco JSON');await editor.fill('{"borrador":"continúa en el cuaderno"}');
+  await openNotebookTool(page, 'practice');
+  const editor=page.getByLabel('Nombre de la actividad');await editor.fill('Práctica que continúa en el cuaderno');
   const node=await editor.elementHandle();
-  await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
+  await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await expect(editor).toHaveValue('Práctica que continúa en el cuaderno');
   await page.getByRole('button',{name:'Contraer navegación',exact:true}).click();
   const settings=await context.newPage();await settings.goto('/configuracion/apariencia');await settings.getByRole('radio',{name:'Sala de lectura contemporánea',exact:true}).check();await range(settings,'Desenfoque','0');await range(settings,'Transparencia del cristal','25');
   await expect(page.locator('html')).toHaveAttribute('data-background','reading');
-  expect(await node!.evaluate(el=>el.isConnected)).toBe(true);await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
+  expect(await node!.evaluate(el=>el.isConnected)).toBe(true);await expect(editor).toHaveValue('Práctica que continúa en el cuaderno');
   await account(page);await page.getByRole('link',{name:'Apariencia',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Salir del cuaderno',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Seguir trabajando',exact:true}).click();
-  await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
+  await expect(editor).toHaveValue('Práctica que continúa en el cuaderno');
   await page.screenshot({path:`${output}/cuaderno-background.jpg`,quality:82});await settings.close();
 });
 

@@ -5,44 +5,42 @@ import { ApiError, api } from "../lib/api";
 import { UUID } from "../lib/activity-policy";
 import type { Activity, ActivityType, Question, Source, Word } from "../lib/activities";
 import type { Document } from "./subject-documents";
+import { ActivityGenerationForm, type GenerationSettings } from "./activity-generation-form";
 import { Journey, optionLetter, QuestionBar, StepButtons, StudyHeading } from "./study-workspace";
 import styles from "./study-workspace.module.css";
-import notebook from "./subject-notebook.module.css";
 
 type DraftSource = Source & { fragmentIndex: number; unitType: string; unitNumber: number; quote: string };
 type DraftQuestion = Question & { source: DraftSource };
 type DraftWord = Word & { source: DraftSource; explanation: string };
 type DraftBank = { validated: false; questions: DraftQuestion[]; words: DraftWord[] };
 type Draft = {
-  draftId: string; subjectId: string; topic: string; type: ActivityType; draftRevision: number;
-  draft: DraftBank; expiresAt: string; generatorVersion: string; warnings: string[];
+  draftId: string; subjectId: string; topic: string; title?: string; type: ActivityType; draftRevision: number;
+  draft: DraftBank; expiresAt: string; warnings: string[];
   sources?: { documentId: string; fragmentIndex: number; sourceIndex: number; reference: string }[];
 };
-type Settings = {
-  documentIds: string[]; type: ActivityType; topic: string; count: number; gridSize: number;
-};
-type Generation = Settings & { requestId: string; externalProcessingConsent: true };
-const defaults: Settings = { documentIds: [], type: "QUIZ", topic: "", count: 3, gridSize: 15 };
+type Generation = GenerationSettings & { requestId: string };
+const defaults: GenerationSettings = { documentIds: [], type: "QUIZ", count: 10 };
 const messages: Record<string, string> = {
-  GEMINI_QUOTA_EXHAUSTED: "Cuota de Gemini agotada. Intenta de nuevo más tarde.",
+  GEMINI_QUOTA_EXHAUSTED: "El servicio de generación alcanzó su límite. Intenta de nuevo más tarde.",
   GENERATOR_BUSY: "El servicio de generación está ocupado. Espera unos segundos y reintenta.",
-  GENERATOR_UNAVAILABLE: "Gemini no está disponible. Puedes volver a intentar la generación.",
-  GENERATION_DISABLED: "La generación con Gemini aún no está habilitada en esta instalación.",
-  GENERATOR_CONTRACT_INVALID: "La respuesta de Gemini no pasó la validación. Prueba otro alcance o reintenta.",
-  GEMINI_INVALID_JSON: "Gemini devolvió un formato que Sorvo no pudo leer. Puedes reintentar.",
-  GEMINI_INVALID_CONTENT: "Las preguntas o pistas de Gemini no cumplieron los requisitos de evidencia o contenido. Ajusta el alcance o reintenta.",
-  GEMINI_TRUNCATED: "Gemini dejó la actividad incompleta. Reduce la cantidad de ítems o reintenta.",
-  GEMINI_RESPONSE_BLOCKED: "Gemini bloqueó la respuesta para este alcance. Ajusta el tema o selecciona otras fuentes.",
-  GEMINI_CREDENTIALS: "La conexión con Gemini requiere revisar la configuración. Contacta al administrador.",
-  INVALID_CROSSWORD: "Los términos no forman una cuadrícula válida. Amplía la cuadrícula, reduce la cantidad de términos o reintenta.",
-  GENERATION_TIMEOUT: "Gemini tardó demasiado. Puedes reintentar la misma solicitud.",
+  GENERATOR_UNAVAILABLE: "La generación está temporalmente fuera de servicio. Intenta de nuevo más tarde.",
+  GENERATION_DISABLED: "La generación todavía no está disponible.",
+  GENERATOR_CONTRACT_INVALID: "No pudimos preparar una actividad válida. Intenta de nuevo o selecciona otras fuentes.",
+  GEMINI_INVALID_JSON: "La actividad llegó incompleta. Puedes intentarlo de nuevo.",
+  GEMINI_INVALID_CONTENT: "No se pudieron respaldar todas las respuestas con tu material. Selecciona otras fuentes o inténtalo de nuevo.",
+  GEMINI_TRUNCATED: "La actividad quedó incompleta. Elige una cantidad menor o inténtalo de nuevo.",
+  GEMINI_RESPONSE_BLOCKED: "No se pudo generar una actividad con este material. Prueba con otras fuentes.",
+  GEMINI_CREDENTIALS: "La generación no está disponible en este momento. Intenta más tarde.",
+  INVALID_CROSSWORD: "No se pudieron cruzar los términos. Prueba con menos términos u otras fuentes.",
+  GENERATION_TIMEOUT: "La generación tardó demasiado. Puedes reintentar la misma solicitud.",
   GENERATION_UNCONFIRMED: "La conexión se interrumpió. Consulta el borrador o reintenta la misma solicitud.",
-  INSUFFICIENT_CONTENT: "Los fragmentos disponibles no contienen evidencia suficiente. Elige otras fuentes o ajusta el alcance.",
+  INSUFFICIENT_CONTENT: "Tu material contiene poca información para esta práctica. Elige otras fuentes o una cantidad menor.",
   DRAFT_REVISION_CONFLICT: "El borrador cambió. Carga la última revisión antes de continuar.",
   DRAFT_EXPIRED: "Este borrador expiró. Puedes generar uno nuevo.",
   INVALID_DRAFT_CONTENT: "Revisa que cada cita literal sustente la respuesta elegida y que no haya duplicados.",
-  EXTRACTION_CHANGED: "Cambió la extracción de una fuente. Genera un borrador con su versión actual.",
+  EXTRACTION_CHANGED: "Una fuente cambió. Actualiza tus documentos y vuelve a generar la actividad.",
   TEXT_NOT_READY: "Una fuente ya no tiene texto disponible. Actualiza la lista de documentos.",
+  DOCUMENT_AI_PERMISSION_REQUIRED: "Una fuente seleccionada ya no tiene permiso de uso con IA. Revisa su autorización en Fuentes.",
 };
 
 function TextField({ label, name, value, onChange, max, multiline = false }: {
@@ -95,16 +93,20 @@ function DraftQuestionFields({ question, update }: { question: DraftQuestion; up
   </>;
 }
 
-export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
-  subjectId: string; userId: string; documentId?: string; onOpen: (activity: Activity) => void;
+export function ActivityDraftEditor({ subjectId, userId, documentId, documentRevision, active, onSources, onOpen }: {
+  subjectId: string; userId: string; documentId?: string; documentRevision: number; active: boolean;
+  onSources: () => void; onOpen: (activity: Activity) => void;
 }) {
-  const storageKey = `siare.gemini.${userId}.${subjectId}`;
-  const [settings, setSettings] = useState<Settings>({ ...defaults, documentIds: documentId ? [documentId] : [] });
+  const storageKey = `siare.study-generation.${userId}.${subjectId}`;
+  const legacyKey = `siare.gemini.${userId}.${subjectId}`;
+  const [settings, setSettings] = useState<GenerationSettings>(defaults);
+  const [suggestion, setSuggestion] = useState<{ type: ActivityType; title: string } | null>(null);
+  const [nameError, setNameError] = useState(false);
+  const preselect = useRef(documentId);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loadDocuments, setLoadDocuments] = useState(0);
   const [documentsLoaded, setDocumentsLoaded] = useState(false);
   const [documentError, setDocumentError] = useState("");
-  const [consent, setConsent] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [bank, setBank] = useState<DraftBank | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
@@ -116,7 +118,6 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
   const [position, setPosition] = useState(0);
   const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
   const inFlight = useRef(false);
-  const formTitle = useId();
   const reviewTitle = useId();
   const alert = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -127,6 +128,7 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
   const question = isQuiz ? bank?.questions[position] : undefined;
   const word = isQuiz ? undefined : bank?.words[position];
   const entry = question ?? word;
+  const suggestedTitle = suggestion?.type === settings.type ? suggestion.title : "";
 
   function handleError(error: unknown) {
     const message = error instanceof ApiError ? messages[error.code ?? ""] ?? error.message
@@ -159,40 +161,58 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
     let active = true;
     setDocumentError("");
     api<Document[]>(`subjects/${subjectId}/documents`)
-      .then(result => { if (active) setDocuments(result.filter(document => document.status === "READY")); })
+      .then(result => {
+        if (!active) return;
+        const eligible = result.filter(document => document.status === "READY" && document.aiPermission?.authorized);
+        setDocuments(eligible);
+        const selected = preselect.current;
+        preselect.current = undefined;
+        if (selected && eligible.some(document => document.documentId === selected)) {
+          setSettings(current => current.documentIds.length ? current : { ...current, documentIds: [selected] });
+        }
+      })
       .catch(() => { if (active) setDocumentError("No se pudo cargar la lista de documentos."); })
       .finally(() => { if (active) setDocumentsLoaded(true); });
     return () => { active = false; };
-  }, [subjectId, loadDocuments]);
+  }, [subjectId, loadDocuments, documentRevision, active]);
+
+  useEffect(() => {
+    if (draft || activity) return;
+    let current = true;
+    setNameError(false);
+    api<{ title: string }>(`subjects/${subjectId}/activity-drafts/name/${settings.type}`).then(
+      value => { if (current) setSuggestion({ type: settings.type, title: value.title }); },
+      () => { if (current) setNameError(true); },
+    );
+    return () => { current = false; };
+  }, [subjectId, settings.type, draft, activity, active]);
 
   useEffect(() => {
     try {
-      const stored = sessionStorage.getItem(storageKey);
+      const current = sessionStorage.getItem(storageKey);
+      const stored = current ?? sessionStorage.getItem(legacyKey);
       if (!stored) return;
       const last: Generation = JSON.parse(stored);
       if (!UUID.test(last.requestId)) return;
-      const { requestId, externalProcessingConsent, ...savedSettings } = last;
-      setSettings(savedSettings); setRequestId(requestId); setConsent(externalProcessingConsent);
+      const { requestId, ...savedSettings } = last;
+      preselect.current = undefined;
+      if (current) { setSettings(savedSettings); setRequestId(requestId); }
       inFlight.current = true; setBusy("Consultando borrador…");
       void getSaved(requestId).catch(handleError).finally(() => { inFlight.current = false; setBusy(""); });
     } catch { /* The server still keeps successful drafts if local storage is unavailable. */ }
-  }, [getSaved, storageKey]);
+  }, [getSaved, storageKey, legacyKey]);
 
   function resetRequest() {
     setRequestId(""); setError(""); setNotice("");
-    try { sessionStorage.removeItem(storageKey); } catch { /* Storage is optional. */ }
+    try { sessionStorage.removeItem(storageKey); sessionStorage.removeItem(legacyKey); } catch { /* Storage is optional. */ }
   }
-  function changeSettings(patch: Partial<Settings>) {
+  function changeSettings(patch: Partial<GenerationSettings>) {
     resetRequest();
     setSettings(value => ({ ...value, ...patch }));
   }
   function selectDocument(id: string, selected: boolean) {
-    if (selected && settings.documentIds.length >= 5) {
-      setError("Puedes seleccionar hasta cinco documentos.");
-      return;
-    }
-    changeSettings({ documentIds: selected ? [...settings.documentIds, id] : settings.documentIds.filter(item => item !== id) });
-    setConsent(false);
+    const valid = settings.documentIds.filter(value => documents.some(document => document.documentId === value));
+    changeSettings({ documentIds: selected ? [...valid, id] : valid.filter(item => item !== id) });
   }
 
   async function run(label: string, work: () => Promise<void>) {
@@ -210,12 +230,12 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
       handleError(new Error("Selecciona entre uno y cinco documentos con texto disponible."));
       return;
     }
-    if (!consent || !settings.topic.trim() || inFlight.current) return;
+    if (!(settings.title ?? suggestedTitle).trim() || inFlight.current) return;
     const id = requestId || crypto.randomUUID();
-    const body: Generation = { ...settings, topic: settings.topic.trim(), requestId: id, externalProcessingConsent: true };
+    const body: Generation = { ...settings, title: settings.title?.trim(), requestId: id };
     setRequestId(id);
     try { sessionStorage.setItem(storageKey, JSON.stringify(body)); } catch { /* Storage is optional. */ }
-    void run("Generando con Gemini…", async () => {
+    void run("Generando tu actividad", async () => {
       showDraft(await api<Draft>(`subjects/${subjectId}/activity-drafts`, "POST", body));
       requestAnimationFrame(() => heading.current?.focus());
     });
@@ -259,101 +279,47 @@ export function GeminiDraftEditor({ subjectId, userId, documentId, onOpen }: {
   }
 
   function startAgain() {
-    resetRequest(); setDraft(null); setBank(null); setActivity(null); setConfirmed(false); setConsent(false);
+    resetRequest(); setDraft(null); setBank(null); setActivity(null); setConfirmed(false);
+    setSettings(current => ({ ...current, title: undefined }));
     setPosition(0); setReviewed({});
   }
 
   function sourceLabel(item: DraftSource) {
     const source = draft?.sources?.find(value => value.sourceIndex === item.fragmentIndex);
     const name = documents.find(document => document.documentId === source?.documentId)?.originalFilename;
-    return [name, item.reference, `Fragmento ${source?.fragmentIndex ?? item.fragmentIndex}`].filter(Boolean).join(" · ");
+    return [name, item.reference].filter(Boolean).join(" · ");
   }
 
-  return <section className={styles.study} aria-label="Generación con Gemini">
-    <div role="status" className={busy || notice ? styles.muted : "sr-only"}>{busy || notice}</div>
+  return <section className={styles.study} aria-label="Generación de actividades">
+    <div role="status" className={(busy && busy !== "Generando tu actividad") || notice ? styles.muted : "sr-only"}>{busy === "Generando tu actividad" ? "" : busy || notice}</div>
     {error && <p ref={alert} role="alert" tabIndex={-1} className="notice error">{error}</p>}
     {activity && <div className="form-stack">
-      <StudyHeading label="Actividad publicada" title={<h3 ref={heading} tabIndex={-1}>{activity.title}</h3>} />
+      <StudyHeading label="Actividad publicada" title={<h3 ref={heading} tabIndex={-1}>{activity.title}</h3>}>
+        <p className={styles.muted}>Generada con IA</p>
+      </StudyHeading>
       <div className={styles.actions}><button type="button" className={styles.primary} onClick={() => onOpen(activity)}>Resolver actividad</button>
         <button type="button" className={styles.secondary} onClick={startAgain}>Generar otra actividad</button></div>
     </div>}
-    {!activity && !draft && <form method="post" action={`/api/bff/subjects/${subjectId}/activity-drafts`}
-      className="form-stack" aria-labelledby={formTitle} aria-busy={!!busy} onSubmit={generate}>
-      <h3 id={formTitle} className={notebook.formTitle}>Configurar actividad</h3>
-      <fieldset className={notebook.practiceType} disabled={!!busy}>
-        <legend>Tipo de práctica</legend>
-        <div>
-          {(["QUIZ", "CROSSWORD"] as const).map(type => <label key={type} className="gemini-choice">
-            <input type="radio" name="type" value={type} checked={settings.type === type}
-              onChange={() => changeSettings({ type, count: type === "QUIZ" ? 3 : 4 })} />
-            {type === "QUIZ" ? "Generar Quiz" : "Generar Crucigrama"}
-          </label>)}
-        </div>
-      </fieldset>
-      <div className={styles.workspace}>
-      <div className={`${styles.card} ${styles.builder}`}>
-      <fieldset className="bank-fields form-stack" disabled={!!busy}>
-        <legend>Material de estudio</legend>
-        <p className="hint">Elige hasta cinco documentos con texto disponible.</p>
-        {documentError && <p className="notice error">{documentError}</p>}
-        {!documentsLoaded && <p>Cargando documentos…</p>}
-        {documentsLoaded && !documents.length && !documentError && <p className="hint">Procesa un documento de esta materia para usarlo como fuente.</p>}
-        <div className="gemini-documents">
-          {documents.map(document => <label key={document.documentId} className="gemini-choice">
-            <input type="checkbox" name="documentIds" value={document.documentId} checked={settings.documentIds.includes(document.documentId)}
-              onChange={event => selectDocument(document.documentId, event.target.checked)} />
-            <span>{document.originalFilename}</span>
-          </label>)}
-        </div>
-        <button type="button" className={styles.quiet} onClick={() => setLoadDocuments(value => value + 1)}>Actualizar documentos</button>
-      </fieldset>
-      </div>
-      <div className={`${styles.card} ${styles.builder}`}>
-      <fieldset className="bank-fields form-stack" disabled={!!busy}>
-        <legend>Alcance y cantidad</legend>
-        <TextField label="Tema o alcance" name="topic" max={100} value={settings.topic} onChange={topic => changeSettings({ topic })} />
-        <div className="editor-numbers">
-          <label className="field">{settings.type === "QUIZ" ? "Cantidad de preguntas" : "Cantidad de términos"}
-            <input name="count" type="number" required min={settings.type === "QUIZ" ? 1 : 2}
-              max={settings.type === "QUIZ" ? 50 : 12} value={settings.count}
-              onChange={event => changeSettings({ count: Number(event.target.value) })} />
-          </label>
-          {settings.type === "CROSSWORD" && <label className="field">Tamaño de cuadrícula
-            <input name="gridSize" type="number" required min={5} max={25} value={settings.gridSize}
-              onChange={event => changeSettings({ gridSize: Number(event.target.value) })} />
-          </label>}
-        </div>
-      </fieldset>
-      </div>
-      </div>
-      <label className={styles.confirm}>
-        <input name="externalProcessingConsent" type="checkbox" required disabled={!!busy} checked={consent} onChange={event => setConsent(event.target.checked)} />
-        <span>Autorizo enviar fragmentos de los documentos seleccionados y el tema a Gemini. Confirmo que puedo compartir ese contenido y que no contiene datos personales ni confidenciales.</span>
-      </label>
-      <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={!!busy || !documents.length}>
-          {requestId ? "Reintentar generación" : "Generar borrador con Gemini"}
-        </button>
-        {requestId && <button type="button" className={styles.secondary} disabled={!!busy}
-          onClick={() => void run("Consultando borrador…", () => getSaved(requestId))}>Consultar borrador</button>}
-      </div>
-    </form>}
+    {!activity && !draft && <ActivityGenerationForm settings={settings} suggestedTitle={suggestedTitle} nameError={nameError}
+      documents={documents} documentsLoaded={documentsLoaded} documentError={documentError}
+      busy={!!busy} generating={busy === "Generando tu actividad"} retry={!!requestId}
+      onSettings={changeSettings} onDocument={selectDocument} onSources={onSources}
+      onRefresh={() => setLoadDocuments(value => value + 1)} onSubmit={generate}
+      onRecover={() => void run("Consultando borrador…", () => getSaved(requestId))} />}
     {!activity && draft && bank && <form className="form-stack" method="post"
       action={`/api/bff/activity-drafts/${draft.draftId}/publish`} aria-labelledby={reviewTitle}
       onSubmit={review} aria-busy={!!busy}>
-      <StudyHeading label="Borrador Gemini" title={<h3 id={reviewTitle} ref={heading} tabIndex={-1}>Revisar {isQuiz ? "Quiz" : "Crucigrama"}</h3>}>
-        <p>{draft.topic}</p>
-        <p className={styles.muted}>{draft.generatorVersion} · Revisión {draft.draftRevision} · Disponible hasta {new Date(draft.expiresAt).toLocaleString("es-CO", { timeZone: "America/Bogota" })}.</p>
+      <StudyHeading label="Borrador generado con IA" title={<h3 id={reviewTitle} ref={heading} tabIndex={-1}>{draft.title ?? draft.topic}</h3>}>
+        <p>Revisa el contenido y sus referencias antes de publicar.</p>
+        <p className={styles.muted}>Disponible hasta {new Date(draft.expiresAt).toLocaleString("es-CO", { timeZone: "America/Bogota" })}.</p>
       </StudyHeading>
-        {draft.warnings.includes("OCR_APPLIED") && <p className="notice">Una fuente se reconoció por OCR. Comprueba sus citas.</p>}
+        {draft.warnings.includes("OCR_APPLIED") && <p className="notice warning">Parte del texto proviene de páginas escaneadas. Comprueba las referencias con el original.</p>}
       {entry ? <div className={styles.workspace}>
         <section className={styles.card} aria-label={isQuiz ? "Pregunta para revisar" : "Término para revisar"}>
           <QuestionBar index={position} total={entries.length} item={isQuiz ? "Pregunta" : "Término"}
             kind={reviewed[entry.id] ? (isQuiz ? "Revisada" : "Revisado") : "Pendiente de revisión"} />
           <div className={styles.body}>
-            <h4 ref={itemHeading} tabIndex={-1} className={styles.topic}>
-              <span className="sr-only">{isQuiz ? "Pregunta" : "Término"} {position + 1}. </span>{entry.topic}
-            </h4>
+            <h4 ref={itemHeading} tabIndex={-1} className="sr-only">{isQuiz ? "Pregunta" : "Término"} {position + 1}</h4>
             <fieldset className={`${styles.controlFields} form-stack`} disabled={!!busy} key={entry.id}>
               <legend className="sr-only">Contenido para revisar</legend>
               {question && <DraftQuestionFields question={question} update={patch => edit({

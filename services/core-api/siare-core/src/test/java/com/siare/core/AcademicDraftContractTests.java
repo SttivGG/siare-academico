@@ -44,8 +44,12 @@ class AcademicDraftContractTests {
     static Request request(String family) { return JSON.readValue(fixture(family + "-request"), Request.class); }
     static Response echo(Request request) {
         var original = JSON.readValue(fixture(request.type().name().toLowerCase(Locale.ROOT) + "-response"), Response.class);
+        var bank = new Bank(false, original.draft().questions().stream().map(q -> new Question(q.id(), q.prompt(), q.options(),
+                q.correctOptionId(), request.topic(), q.source(), q.explanation())).toList(),
+                original.draft().words().stream().map(w -> new Word(w.id(), w.answer(), w.clue(), request.topic(),
+                        w.source(), w.explanation())).toList());
         return new Response(1, request.requestId(), request.documentId(), request.extractionVersion(), request.type(), request.topic(), request.count(),
-                original.status(), original.generatorVersion(), original.draft(), request.extractionWarnings(), original.quality());
+                original.status(), original.generatorVersion(), bank, request.extractionWarnings(), original.quality());
     }
     @BeforeEach void start() throws Exception {
         response = fixture("quiz-response");
@@ -212,7 +216,7 @@ class AcademicDraftContractTests {
         }
         byte[] normalized = new String(schema, StandardCharsets.UTF_8).replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
         assertThat(java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(normalized)))
-                .isEqualTo("e41ea67d2b275c74b67512390961769a8fcd73db9e8b66cf169b706d1b8304f3");
+                .isEqualTo("54e761152c0f3d4aca98c980a91ac7e701b9a561733229df20f96a15828b288a");
     }
     static void assertFailure(Throwing action, int status, String code) {
         assertThatThrownBy(action::run).isInstanceOfSatisfying(DraftGenerationException.class, e -> {

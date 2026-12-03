@@ -85,8 +85,8 @@ test('SIARE glass: rendered backgrounds transmit through every primary surface; 
   await page.goto(`/materias/${id}`);
   if(await page.getByRole('navigation',{name:'Paneles del cuaderno'}).isVisible())await page.getByRole('button',{name:'Aprendizaje',exact:true}).click();
   await expect(page.getByText('Abre tus apuntes aquí', { exact: true }).locator('../..')).toHaveCSS('backdrop-filter','none');
-  await openNotebookTool(page, 'bank');
-  await expect(page.locator('.bank-editor')).toHaveCSS('backdrop-filter','none');
+  await openNotebookTool(page, 'practice');
+  await expect(page.getByRole('form', { name: 'Generar actividad' })).toHaveCSS('backdrop-filter','none');
   expect(errors).toEqual([]);expect(failures,'Text samples below the applicable contrast threshold').toEqual([]);
 });
 

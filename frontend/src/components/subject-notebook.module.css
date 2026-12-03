@@ -35,6 +35,14 @@
 .sourceCard[data-selected=true] .sourceStatus { color: var(--link); font-weight: 700; }
 .sourceCard :global(.actions) { display: flex; flex-wrap: wrap; gap: 4px 8px; }
 .sourceCard :global(.button) { white-space: normal; overflow-wrap: anywhere; }
+.permissionNotice, .permissionDetails[open] { display: grid; gap: 8px; }
+.permissionNotice { padding: 12px; border-radius: var(--radius-control); background: var(--info-bg); color: var(--text); }
+.permissionNotice strong, .adaptiveNotice strong { display: flex; align-items: center; gap: 6px; }
+.permissionNotice p, .permissionNotice label, .permissionDetails p { margin: 0; font-size: .875rem; line-height: 1.5; }
+.permissionNotice label { display: flex; gap: 8px; align-items: start; min-block-size: 44px; cursor: pointer; }
+.permissionNotice input { flex: 0 0 auto; margin: .3em 0 0; }
+.permissionDetails > summary { min-block-size: 44px; align-content: center; color: var(--link); }
+.permissionDetails > :global(.button) { margin-block-start: 8px; }
 
 .practiceMenu:global(.panel) {
   background: linear-gradient(150deg, var(--mint), transparent 75%), var(--surface);
@@ -69,18 +77,6 @@
   letter-spacing: -.025em;
 }
 .activityContent { display: grid; gap: 16px; }
-.practiceLinks { display: flex; flex-wrap: wrap; gap: 8px; }
-.clearSource { justify-self: start; }
-.formTitle { margin: 0; font-size: 1.3rem; }
-.practiceType { min-inline-size: 0; padding: 0; margin: 0; border: 0; }
-.practiceType legend { margin-block-end: 8px; padding: 0; font-weight: 700; }
-.practiceType > div { display: flex; flex-wrap: wrap; gap: 8px; }
-.practiceType :global(.gemini-choice) { flex: 1 1 11rem; min-block-size: 52px; }
-.practiceType :global(.gemini-choice):has(:checked) {
-  border-color: var(--success);
-  background: var(--success-bg);
-  font-weight: 700;
-}
 
 .readingEmpty, .reading {
   min-inline-size: 0;
@@ -150,7 +146,7 @@
 .adaptiveHeading { display: flex; align-items: center; gap: 8px; }
 .adaptiveHeading h3 { margin: 0; font-size: 1.25rem; }
 .adaptive p { margin: 0; }
-.adaptiveNotice { padding: 12px; border-radius: var(--radius-sm); background: var(--warning-bg); color: var(--warning); }
+.adaptiveNotice { display: grid; gap: 8px; padding: 14px; border-radius: var(--radius-control); background: var(--warning-bg); color: var(--warning); }
 .adaptive :global(.adaptive-learning-topics) {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -173,11 +169,15 @@
   background: var(--surface);
   overflow-wrap: anywhere;
 }
-.topic[data-evidence=OBSERVED_DIFFICULTY] { --evidence-ink: var(--warning); --evidence-fill: var(--warning-bg); }
+.topic[data-evidence=INSUFFICIENT_EVIDENCE], .topic[data-evidence=OBSERVED_DIFFICULTY] { --evidence-ink: var(--warning); --evidence-fill: var(--warning-bg); }
+.topic[data-action=PRACTICE_TOPIC] { --evidence-ink: var(--info); --evidence-fill: var(--info-bg); }
 .topic[data-evidence=SATISFACTORY] { --evidence-ink: var(--success); --evidence-fill: var(--success-bg); }
 .topic h4 { margin: 0; font-size: 1.125rem; }
 .topicMeta { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
 .evidence {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px 8px;
   border-radius: var(--radius-sm);
   background: var(--evidence-fill);
@@ -185,7 +185,9 @@
   font-size: .8125rem;
   font-weight: 700;
 }
-.recommendation { font-weight: 700; color: var(--evidence-ink); }
+.evidence > svg { inline-size: 16px; block-size: 16px; }
+.evidenceProgress { display: grid; gap: 3px; font-size: .875rem; }
+.evidenceProgress > progress { inline-size: min(100%, 16rem); accent-color: var(--warning); }
 .adaptive :global(.button) { justify-self: start; white-space: normal; }
 .topic button svg { inline-size: 14px; }
 .learning :global(.subject-settings) { margin-block-start: 16px; }

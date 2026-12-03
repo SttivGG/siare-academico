@@ -8,7 +8,7 @@ export const RECOVERY_DB = 'siare-academic-recovery';
 const MAX_BYTES = 8 * 1024 * 1024;
 type Binding = { version: number; userId: string; subjectId: string; sources: string[]; activities: string[]; updatedAt: number; expiresAt: number; consent: true; salt: number[]; iterations: number };
 export type RecoveryRecord = Binding & { id: string; iv: number[]; ciphertext: ArrayBuffer; revision: number; owner: string; leaseUntil: number };
-type Snapshot = { version: number; editedAt: number; sourceId: string | null; panel: AcademicState['panel']; tool: AcademicState['tool']; selectedActivity: string | null; receipts: Record<string, string>; drafts: Record<string, Pick<ReturnType<typeof newDraft>, 'raw' | 'topic' | 'type' | 'count' | 'gridSize' | 'reviewed' | 'sourceFingerprint'>>; attempts: Record<string, Pick<ReturnType<typeof newAttempt>, 'answers' | 'cells' | 'index' | 'direction' | 'startedAt' | 'frozen'>> };
+type Snapshot = { version: number; editedAt: number; sourceId: string | null; panel: AcademicState['panel']; tool: AcademicState['tool'] | 'bank'; selectedActivity: string | null; receipts: Record<string, string>; drafts: Record<string, Pick<ReturnType<typeof newDraft>, 'raw' | 'topic' | 'type' | 'count' | 'gridSize' | 'reviewed' | 'sourceFingerprint'>>; attempts: Record<string, Pick<ReturnType<typeof newAttempt>, 'answers' | 'cells' | 'index' | 'direction' | 'startedAt' | 'frozen'>> };
 const recordId = (userId: string, subjectId: string) => `${userId}/${subjectId}`;
 const encoder = new TextEncoder();
 function binding(r: Binding): Binding { return { version: r.version, userId: r.userId, subjectId: r.subjectId, sources: r.sources, activities: r.activities, updatedAt: r.updatedAt, expiresAt: r.expiresAt, consent: r.consent, salt: r.salt, iterations: r.iterations }; }
@@ -79,7 +79,7 @@ export function restoreSnapshot(snapshot: Snapshot, documents: DocumentSource[],
   for (const id of Object.keys(snapshot.drafts)) if (id !== 'external') requireValue(documentIds.has(id));
   if (snapshot.sourceId) requireValue(documentIds.has(snapshot.sourceId));
   state.source = documents.find(d => d.documentId === snapshot.sourceId) ?? null;
-  state.editedAt = snapshot.editedAt; state.tool = snapshot.tool; state.panel = snapshot.panel; state.selectedActivity = snapshot.selectedActivity;
+  state.editedAt = snapshot.editedAt; state.tool = snapshot.tool === 'bank' ? 'catalog' : snapshot.tool; state.panel = snapshot.panel; state.selectedActivity = snapshot.selectedActivity;
   for (const [id, d] of Object.entries(snapshot.drafts)) {
     let bank = null;
     try { bank = parseBank(d.raw); validateGeneration(bank, d.type, d.topic.trim(), d.count, d.gridSize); } catch { bank = null; /* Keep incomplete raw drafts; they are deliberately editable. */ }

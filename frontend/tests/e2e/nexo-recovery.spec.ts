@@ -8,11 +8,11 @@ test('H6-3 ST-01: switching Bank/Catalog/Bank must preserve the draft and review
   const credentials = { email: `h6-recovery-${randomUUID()}@example.test`, password: `Trabajo persistente ${randomUUID()}` };
   expect((await page.request.post('/api/bff/auth/register', { headers, data: { ...credentials, name: 'Recuperación H6' } })).status()).toBe(201);
   expect((await page.request.post('/api/bff/auth/login', { headers, data: credentials })).status()).toBe(200);
-  const response = await page.request.post('/api/bff/subjects', { headers, data: { name: 'Conservar borrador' } });
+  const response = await page.request.post('/api/bff/subjects', { headers, data: { name: 'Conservar actividad' } });
   await page.goto(`/materias/${(await response.json()).id}`);
-  await openNotebookTool(page, 'bank');
-  await page.getByLabel('Editar banco JSON').fill('{"draft":"ST-01"}');
+  await openNotebookTool(page, 'practice');
+  await page.getByLabel('Nombre de la actividad').fill('Actividad de prueba');
   await openNotebookTool(page, 'catalog');
-  await openNotebookTool(page, 'bank');
-  await expect(page.getByLabel('Editar banco JSON')).toHaveValue('{"draft":"ST-01"}');
+  await openNotebookTool(page, 'practice');
+  await expect(page.getByLabel('Nombre de la actividad')).toHaveValue('Actividad de prueba');
 });

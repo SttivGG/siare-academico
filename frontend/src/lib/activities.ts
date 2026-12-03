@@ -7,7 +7,7 @@ export type Fragment = { index: number; unitType: string; unitNumber: number; te
 export type DocumentSource = { documentId: string; originalFilename: string };
 export type ActivityType = 'QUIZ' | 'CROSSWORD';
 // Catalog H3 deliberately does not include dates or document metadata.
-export type ActivitySummary = { activityId: string; subjectId: string; type: ActivityType; title: string; available: boolean };
+export type ActivitySummary = { activityId: string; subjectId: string; type: ActivityType; title: string; available: boolean; generatedWithAi?: boolean };
 export type ActivityDetail = Omit<ActivitySummary, 'available'> & { documentId: string | null; status: string; createdAt: string };
 export type Clue = { id: string; number: number; row: number; column: number; direction: 'ACROSS' | 'DOWN'; length: number; clue: string; topic?: string; source?: Source | null };
 export type QuizActivity = ActivityDetail & { type: 'QUIZ'; content: { questions: Omit<Question, 'correctOptionId' | 'explanation'>[] } };

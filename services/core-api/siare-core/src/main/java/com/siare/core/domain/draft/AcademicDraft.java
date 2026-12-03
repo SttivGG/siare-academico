@@ -23,8 +23,18 @@ public final class AcademicDraft {
         }
         @Override public String toString() { return "Selection[documentId=" + documentId + "]"; }
     }
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     public record Generation(UUID requestId, List<UUID> documentIds, ActivityFamily type, String topic,
-                             int count, int gridSize, boolean externalProcessingConsent) {}
+                             int count, Integer gridSize, Boolean externalProcessingConsent, String title) {
+        public Generation(UUID requestId, List<UUID> documentIds, ActivityFamily type, String topic,
+                          int count, int gridSize, boolean externalProcessingConsent) {
+            this(requestId, documentIds, type, topic, count, gridSize, externalProcessingConsent, null);
+        }
+        public boolean usesAutomaticNaming() { return topic == null || title != null; }
+        public String academicScope() { return topic == null ? "Conceptos principales del material de estudio" : topic; }
+        public int effectiveGridSize() { return gridSize == null ? 15 : gridSize; }
+        @Override public String toString() { return "DraftGeneration[requestId=" + requestId + "]"; }
+    }
     public record DocumentReference(UUID documentId, int fragmentIndex, int sourceIndex, String reference) {}
     public record Fragment(int index, String reference, String unitType, int unitNumber, String text) {
         @Override public String toString() { return "Fragment[index=" + index + "]"; }

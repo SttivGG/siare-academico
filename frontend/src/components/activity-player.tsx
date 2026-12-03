@@ -54,7 +54,7 @@ function CrosswordGrid({ activity, cells, onChange, locked, direction, setDirect
     {(['ACROSS', 'DOWN'] as const).map(dir => <section key={dir}><h5>{dir === 'ACROSS' ? 'Horizontales' : 'Verticales'}</h5>
       <ul className={styles.clueList}>{clues.filter(c => c.direction === dir).map(clue => <li key={clue.id}>
         <button type="button" id={`${cluePrefix}-${clue.id}`} aria-current={currentClue?.id === clue.id || undefined} disabled={locked} onClick={() => { setDirection(dir); refs.current[clueCells(clue)[0]]?.focus(); }}><strong>{clue.number}.</strong> {clue.clue} <span className={styles.muted}>({clue.length} letras)</span></button>
-        {clue.source && <p className={styles.muted}>{clue.source.reference}{clue.source.fragmentIndex != null && ` · fragmento ${clue.source.fragmentIndex}`}</p>}
+        {clue.source && <p className={styles.muted}>{clue.source.reference}</p>}
       </li>)}</ul></section>)}
     {children}
     </aside>
@@ -149,7 +149,9 @@ export function ActivityPlayer({ activity, archived }: { activity: Activity; arc
       }}>Nuevo intento</button></div>}
     </EvaluationView> : <>
     <StudyHeading label={activity.type === 'QUIZ' ? 'Estudiar · Quiz' : 'Estudiar · Crucigrama'}
-      title={<h3 ref={title} tabIndex={-1} data-study-title>{activity.title}</h3>} />
+      title={<h3 ref={title} tabIndex={-1} data-study-title>{activity.title}</h3>}>
+      {activity.generatedWithAi && <p className={styles.muted}>Generada con IA</p>}
+    </StudyHeading>
     <form aria-busy={pending} onSubmit={submit}>
       {activity.type === 'QUIZ'
         ? <QuizPlayer activity={activity} index={questionIndex} answers={answers} locked={locked || archived}

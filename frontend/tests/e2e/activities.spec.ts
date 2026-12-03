@@ -12,7 +12,7 @@ function pdf() {
   const xref = Buffer.byteLength(output); output += `xref\n0 6\n0000000000 65535 f \n${offsets.slice(1).map(offset => `${String(offset).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(output);
 }
-test('document READY → reviewed bank → quiz and crossword → authorized results', async ({ page, context, baseURL }, info) => {
+test('document READY → existing quiz and crossword → authorized results', async ({ page, context, baseURL }, info) => {
   const headers = { Origin: baseURL!, 'X-SIARE-CSRF': '1' }, email = `h4-${randomUUID()}@example.test`, password = `Synthetic reviewed ${randomUUID()}`;
   expect((await page.request.post('/api/bff/auth/register', { headers, data: { name: 'Estudiante H4', email, password } })).status()).toBe(201);
   expect((await page.request.post('/api/bff/auth/login', { headers, data: { email, password } })).status()).toBe(200);
@@ -39,22 +39,15 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
   const source = { reference: 'astronomia-h4.pdf · página 1', fragmentIndex: fragment.index, quote: fragment.text.trim() };
   const bank = { validated: true, questions: [{ id: 'q1', prompt: '¿Cuánto es dos más dos?', options: [{ id: 'a', text: 'cuatro' }, { id: 'b', text: 'cinco' }], correctOptionId: 'a', explanation: 'Dos más dos es cuatro.', topic: 'Repaso', source }], words: [{ id: 'w1', answer: 'SOL', clue: 'Estrella del sistema solar.', topic: 'Repaso', source }, { id: 'w2', answer: 'LUNA', clue: 'Satélite de la Tierra.', topic: 'Repaso', source }] };
   for (const type of ['QUIZ', 'CROSSWORD']) {
-    const back = page.getByRole('button', { name: /Volver al Cuaderno/ });
-    if (await back.isVisible()) await back.click();
-    if (await page.getByRole('navigation', { name: 'Paneles del cuaderno' }).isVisible()) await page.getByRole('button', { name: 'Aprendizaje', exact: true }).click();
-    await openNotebookTool(page, 'bank');
-    await expect(page.getByText('Fuente READY: astronomia-h4.pdf')).toBeVisible();
-    await page.getByLabel('Actividad', { exact: true }).selectOption(type);
-    await page.getByLabel('Tema exacto del banco').fill('Repaso');
-    await page.getByLabel('Importar ActivityBank (.json)').setInputFiles({ name: 'bank.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(bank)) });
-    await expect(page.getByLabel('Editar banco JSON')).toHaveValue(JSON.stringify(bank));
-    await expect(page.getByRole('button', { name: /Crear .* revisado/ })).toBeDisabled();
-    await page.getByRole('button', { name: 'Validar y revisar banco' }).click();
-    await expect(page.getByRole('region', { name: 'Revisión del banco' })).toBeVisible();
-    await page.getByLabel('He revisado las preguntas', { exact: false }).check();
-    const created = page.waitForResponse(r => r.request().method() === 'POST' && r.url().endsWith(`/subjects/${subject}/activities`));
-    await page.getByRole('button', { name: /Crear .* revisado/ }).click();
-    const creation = await created; expect(creation.status()).toBe(201); const activity = await creation.json();
+    const creation = await page.request.post(`/api/bff/subjects/${subject}/activities`, {
+      headers, data: { type, documentId, topic: 'Repaso', bank, count: type === 'QUIZ' ? 1 : 2, gridSize: 15 },
+    });
+    expect(creation.status()).toBe(201);
+    const activity = await creation.json();
+    await openNotebookTool(page, 'catalog');
+    if (await page.locator('.catalog-picker').getAttribute('open') === null) await page.locator('.catalog-picker > summary').click();
+    await page.getByRole('button', { name: 'Actualizar catálogo', exact: true }).click();
+    await page.locator(`.activity-card[data-activity-id="${activity.activityId}"]`).click();
     expect(JSON.stringify(activity)).not.toMatch(/correctOptionId|"quote"|"expected"/);
     const player = page.locator('[data-study-player]');
     await expect(player.getByText('Respuesta esperada', { exact: false })).toHaveCount(0);
@@ -84,13 +77,11 @@ test('document READY → reviewed bank → quiz and crossword → authorized res
       await expect(player.getByRole('textbox', { name: /^Fila 2, columna 1(,|$)/ })).toBeFocused();
       await player.getByRole('button', { name: 'Finalizar y calificar' }).click();
     }
-    await expect(player.getByRole('region', { name: 'Evaluación de Spring' })).toContainText('100%');
-    const attempt = (await player.locator('.identity-id').innerText()).replace('Intento: ', '').trim();
-    await page.getByRole('button', { name: /Volver al Cuaderno/ }).click();
-    await openNotebookTool(page, 'attempt');
-    await page.getByLabel('ID de actividad', { exact: true }).fill(activity.activityId); await page.getByLabel('ID de intento', { exact: true }).fill(attempt);
-    await page.getByRole('button', { name: 'Consultar evaluación' }).click();
-    await expect(page.getByRole('region', { name: 'Evaluación de Spring' })).toContainText(attempt);
+    await expect(player.getByRole('region', { name: 'Resultado de la actividad' })).toContainText('100%');
+    const href = await player.getByRole('link', { name: 'Enlace al resultado' }).getAttribute('href');
+    expect(href).toContain(activity.activityId);
+    await player.getByRole('link', { name: 'Enlace al resultado' }).click();
+    await expect(page.getByRole('region', { name: 'Resultado de la actividad' })).toContainText('100%');
   }
   expect((await context.cookies()).find(c => c.name === 'siare_session')?.httpOnly).toBe(true);
   expect(await page.evaluate(() => localStorage.length)).toBe(0);
@@ -146,8 +137,8 @@ test('real catalog pagination, large banks, ownership, archival and renewable se
   await page.reload();
   await openNotebookTool(page, 'practice');
   await expect(page.getByRole('button', { name: 'Preparar banco manual', exact: true })).toHaveCount(0);
-  await openNotebookTool(page, 'attempt'); await page.getByLabel('ID de actividad', { exact: true }).fill(activityId); await page.getByLabel('ID de intento', { exact: true }).fill(evaluation.attemptId); await page.getByRole('button', { name: 'Consultar evaluación' }).click();
-  await expect(page.getByRole('region', { name: 'Evaluación de Spring' })).toContainText('100%');
+  await page.goto(`/materias/${subject}?activity=${activityId}&attempt=${evaluation.attemptId}`);
+  await expect(page.getByRole('region', { name: 'Resultado de la actividad' })).toContainText('100%');
   await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

@@ -7,11 +7,12 @@ const submission = new RegExp(`^activities/${uuid}/submissions$`, 'i');
 const result = new RegExp(`^activities/${uuid}/submissions/${uuid}$`, 'i');
 const generation = new RegExp(`^subjects/${uuid}/activity-drafts$`, 'i');
 const draft = new RegExp(`^activity-drafts/${uuid}$`, 'i');
+const draftName = new RegExp(`^subjects/${uuid}/activity-drafts/name/(QUIZ|CROSSWORD)$`);
 const publication = new RegExp(`^activity-drafts/${uuid}/publish$`, 'i');
 export function generationRoute(method: string, path: string) { return method === 'POST' && generation.test(path); }
 export function draftRoute(method: string, path: string) {
   return generationRoute(method, path) || (method === 'GET' || method === 'PUT') && draft.test(path)
-    || method === 'POST' && publication.test(path);
+    || method === 'GET' && draftName.test(path) || method === 'POST' && publication.test(path);
 }
 export function activityRoute(method: string, path: string) {
   return method === 'GET' ? catalog.test(path) || activity.test(path) || result.test(path)

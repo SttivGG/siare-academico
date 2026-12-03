@@ -2,6 +2,7 @@ package com.siare.core.infrastructure.adapter.in.web;
 
 import com.siare.core.application.port.in.AcademicDraftUseCase;
 import com.siare.core.application.service.ActivityViews;
+import com.siare.core.domain.activity.ActivityFamily;
 import com.siare.core.domain.draft.AcademicDraft.Bank;
 import com.siare.core.domain.draft.AcademicDraft.Generation;
 import com.siare.core.domain.draft.DraftLifecycleException;
@@ -27,6 +28,12 @@ public class AcademicDraftController {
     public record Publish(@NotNull @Min(1) @Max(2147483646) Integer draftRevision, Boolean reviewConfirmed,
                           @NotNull @Pattern(regexp="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") String idempotencyKey) {
         @Override public String toString() { return "DraftPublish[REDACTED]"; }
+    }
+    public record SuggestedTitle(String title) {}
+    @GetMapping("/subjects/{subjectId}/activity-drafts/name/{family}")
+    ResponseEntity<SuggestedTitle> name(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID subjectId,
+            @PathVariable ActivityFamily family) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(new SuggestedTitle(drafts.suggestedTitle(owner(jwt), subjectId, family)));
     }
     @PostMapping(value="/subjects/{subjectId}/activity-drafts", consumes=MediaType.APPLICATION_JSON_VALUE)
     ResponseEntity<AcademicDraftUseCase.View> generate(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID subjectId,

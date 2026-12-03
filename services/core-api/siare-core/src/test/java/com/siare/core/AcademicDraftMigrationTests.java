@@ -28,8 +28,8 @@ class AcademicDraftMigrationTests {
         }
         try (var c = DriverManager.getConnection(url, user, password); var sql = c.createStatement()) {
             if (!"baseline".equals(phase) && !"restore".equals(phase)) {
-                var result = Flyway.configure().dataSource(url, user, password).load().migrate(); assertThat(result.migrationsExecuted).isEqualTo(1);
-                assertThat(Flyway.configure().dataSource(url, user, password).load().validateWithResult().validationSuccessful).isTrue();
+                var result = Flyway.configure().dataSource(url, user, password).target("6").load().migrate(); assertThat(result.migrationsExecuted).isEqualTo(1);
+                assertThat(Flyway.configure().dataSource(url, user, password).target("6").load().validateWithResult().validationSuccessful).isTrue();
                 try (var r = sql.executeQuery("SELECT COUNT(*) FROM academic_drafts")) { r.next(); assertThat(r.getInt(1)).isZero(); }
             } else {
                 assertThat(Flyway.configure().dataSource(url, user, password).target("5").load().validateWithResult().validationSuccessful).isTrue();

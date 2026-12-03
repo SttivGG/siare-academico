@@ -82,15 +82,12 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
   release(); await expect(page.getByRole('status').filter({hasText:'correctas'})).toBeVisible();
 });
 
-test('H6-5: lookup errors identify the field, focus it and retain both values',async({page,baseURL})=>{
+test('H6-5: attempts link to progress without requiring technical identifiers',async({page,baseURL})=>{
   const {id}=await setup(page,baseURL!); await page.goto(`/materias/${id}`); await learning(page);
   await openNotebookTool(page, 'attempt');
-  const activity=page.getByLabel('ID de actividad'),attempt=page.getByLabel('ID de intento');
-  await activity.fill('actividad-incompleta');await attempt.fill('intento-incompleto');
-  await page.getByRole('button',{name:'Consultar evaluación',exact:true}).click();
-  await expect(activity).toBeFocused();await expect(activity).toHaveAttribute('aria-invalid','true');await expect(attempt).toHaveAttribute('aria-invalid','true');
-  await expect(activity).toHaveValue('actividad-incompleta');await expect(attempt).toHaveValue('intento-incompleto');
-  await expect(page.locator('#lookup-activity-error')).toBeVisible();await expect(page.locator('#lookup-attempt-error')).toBeVisible();
+  await expect(page.getByText('Completa una actividad para revisar aquí tus respuestas.')).toBeVisible();
+  await expect(page.getByRole('link', {name:'Ver progreso académico'})).toHaveAttribute('href','/inicio#progreso-academico');
+  await expect(page.getByRole('textbox', {name:/ID de actividad|ID de intento/})).toHaveCount(0);
 });
 
 test('H6-5: controlled source metadata distinguishes selection and a filter with no matches',async({page,baseURL})=>{

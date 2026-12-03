@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { WorkspaceColumns, WorkspaceShell } from "./layout/workspace-shell";
 import { Dialog } from "./ui/dialog";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { api, type Subject } from "../lib/api";
 import { SubjectForm } from "./subject-form";
 import { ActivityPanel } from "./activity-panel";
@@ -16,8 +16,7 @@ import styles from "./subject-notebook.module.css";
 const toolTitles = {
   reading: "Lectura académica",
   catalog: "Quiz y Crucigrama",
-  generate: "Quiz y Crucigrama",
-  bank: "Banco manual",
+  generate: "Aprendizaje",
   attempt: "Consultar intentos",
 };
 
@@ -30,8 +29,9 @@ export function SubjectWorkspace({ id }: { id: string }) {
   const [pending, setPending] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [documentRevision, setDocumentRevision] = useState(0);
+  const updateAvailableDocuments = useCallback(() => setDocumentRevision(value => value + 1), []);
   const focused = state.panel === 'learning' && state.tool === focusedTool;
-  const practiceActive = state.tool === "catalog" || state.tool === "generate" || state.tool === "bank";
   function focusSection() {
     requestAnimationFrame(() => window.document.getElementById("learning-title")?.focus());
   }
@@ -63,12 +63,16 @@ export function SubjectWorkspace({ id }: { id: string }) {
     <AcademicRecovery subjectId={id} /></div>
     <WorkspaceColumns panel={state.panel} focused={focused} onPanelChange={panel => controller.update({ panel })}
       sources={<SubjectDocuments subjectId={id} archived={subject.archived} selectedId={document?.documentId}
+        onUpdated={updateAvailableDocuments}
         onRead={value => { controller.selectSource(value); show("reading"); }} />}
       learning={<section className={`panel learning-panel ${styles.learning}`} aria-labelledby="learning-title">
         {focused && <button type="button" className="button subtle" onClick={returnToNotebook}>← Volver al Cuaderno</button>}
-        <h2 id="learning-title" className={focused ? "sr-only" : styles.activeTitle} tabIndex={-1}>{toolTitles[state.tool]}</h2>
-        <ActivityPanel subjectId={id} archived={subject.archived} document={document} focused={focused}
-          onShow={show} onFocusStudy={setFocusedTool} />
+        <h2 id="learning-title" className={focused || state.tool === "generate" ? "sr-only" : styles.activeTitle} tabIndex={-1}>{toolTitles[state.tool]}</h2>
+        <ActivityPanel subjectId={id} documentRevision={documentRevision} archived={subject.archived} document={document} focused={focused}
+          onShow={show} onFocusStudy={setFocusedTool} onSources={() => {
+            controller.update({ panel: "sources" });
+            requestAnimationFrame(() => window.document.getElementById("documents-title")?.focus());
+          }} />
         <div hidden={focused}><details className="subject-settings"><summary>Datos de la materia</summary><p className="muted section-intro">Mantén tu espacio organizado.</p>
       {subject.archived ? <p className="notice" role="status">Esta materia está archivada. Sus datos se conservan para que puedas consultarlos.</p> : <SubjectForm subject={subject} onSaved={setSubject} />}
         {!subject.archived && <div className="archive-area"><h3>Archivar materia</h3><p className="muted">Dejará de aparecer entre las activas. Sus datos no se eliminarán.</p>
@@ -78,9 +82,12 @@ export function SubjectWorkspace({ id }: { id: string }) {
         <h2 id="practice-title"><Icon name="study" /> Practica a tu ritmo</h2>
         <p id="practice-hint" className="hint">{subject.archived ? "Consulta tus actividades guardadas." : "Elige el material para tu próxima práctica."}</p>
         <nav className={styles.practiceActions} aria-label="Herramientas de práctica">
-          <button type="button" className={`button primary ${styles.practicePrimary}`} aria-pressed={practiceActive}
-            aria-describedby="practice-hint" onClick={() => show(subject.archived ? "catalog" : "generate")}>
-            Quiz y Crucigrama <Icon name="arrow" />
+          {!subject.archived && <button type="button" className={`button primary ${styles.practicePrimary}`} aria-pressed={state.tool === "generate"}
+            aria-describedby="practice-hint" onClick={() => show("generate")}>
+            Generar <Icon name="spark" />
+          </button>}
+          <button type="button" className="button secondary" aria-pressed={state.tool === "catalog"} onClick={() => show("catalog")}>
+            Mis actividades
           </button>
           <button type="button" className="button subtle" aria-pressed={state.tool === "attempt"} onClick={() => show("attempt")}>
             Consultar intentos

@@ -6,7 +6,7 @@ import styles from './study-workspace.module.css';
 export function SourceReference({ source }: { source: Source }) {
   return <p className={styles.reference}>
     <strong>Referencia documental</strong><br />
-    {source.reference}{source.fragmentIndex != null && ` · fragmento ${source.fragmentIndex}`}
+    {source.reference}
   </p>;
 }
 
@@ -50,7 +50,7 @@ export function EvaluationView({ result, activity, headingRef, children }: {
     ? new Date(result.occurredAt).toLocaleString('es-CO', { timeZone: 'America/Bogota' })
     : 'Fecha no disponible';
 
-  return <section aria-label="Evaluación de Spring" className={styles.study}>
+  return <section aria-label="Resultado de la actividad" className={styles.study}>
     <StudyHeading label="Actividad completada" title={<h3 ref={headingRef} tabIndex={-1} data-study-title>Así te fue</h3>}>
       {activity && <p className={styles.muted}>{activity.title}</p>}
     </StudyHeading>
@@ -69,7 +69,7 @@ export function EvaluationView({ result, activity, headingRef, children }: {
             <div><dt>Duración</dt><dd>{duration(result.durationMs)}</dd></div>}
         </dl>
         <p className={`${styles.muted} ${styles.receipt}`}>
-          <span className="identity-id">Intento: {result.attemptId}</span><span>{date}</span>
+          <span>{date}</span><a href={`?activity=${result.activityId}&attempt=${result.attemptId}`}>Enlace al resultado</a>
         </p>
         {children}
       </div>

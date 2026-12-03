@@ -21,17 +21,18 @@ async function compile(name) {
     .replaceAll("'../lib/academic-state'", JSON.stringify(new URL('../src/lib/academic-state.ts', import.meta.url).href))
     .replaceAll("'../lib/activities'", JSON.stringify(new URL('../src/lib/activities.ts', import.meta.url).href))
     .replace(/['"]\.\/[^'"]+\.module\.css['"]/g, JSON.stringify(cssModule))
-    .replace(/['"]\.\/(study-workspace|study-results|ui\/dialog|primitives)['"]/g, (_match, dependency) =>
+    .replace(/['"]\.\/(study-workspace|study-results|ui\/dialog|ui\/icon|primitives)['"]/g, (_match, dependency) =>
       JSON.stringify(new URL(`${dependency.replace('ui/', '')}.mjs`, directory).href));
   const output = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
   const target = new URL(`${name.split('/').at(-1)}.mjs`, directory); await writeFile(target, output); return import(target.href);
 }
 await compile('ui/primitives');
 await compile('ui/dialog');
+await compile('ui/icon');
 await compile('study-workspace');
 const { EvaluationView } = await compile('study-results');
 const { ActivityPlayer } = await compile('activity-player');
-const { ActivityBankEditor } = await compile('activity-bank-editor');
+const { ActivityGenerationForm } = await compile('activity-generation-form');
 const read = name => readFile(new URL(`./fixtures/h3/${name}.json`, import.meta.url), 'utf8').then(JSON.parse);
 test('quiz presents real options and navigation without any answer key before evaluation', async () => {
   const activity = await read('quiz'); owner(activity);
@@ -63,8 +64,14 @@ test('DT-02: only valid evaluation dates render, consistently in America/Bogota'
   const html = renderToStaticMarkup(React.createElement(EvaluationView, { result: { ...result, occurredAt: '2026-11-20T02:30:00Z' } }));
   assert.match(html, /19\/11\/2026/);
 });
-test('an empty manual bank starts with publication disabled', () => {
-  owner();
-  const html = renderToStaticMarkup(React.createElement(ActivityBankEditor, { subjectId: 'subject', document: null, onCreated() {} }));
-  assert.match(html, /crear una actividad manual/); assert.match(html, /disabled=""[^>]*>Crear Quiz revisado/);
+test('generation starts with three quiz counts and a suggested title, and requires material', () => {
+  const html = renderToStaticMarkup(React.createElement(ActivityGenerationForm, {
+    settings: { documentIds: [], type: 'QUIZ', count: 10 }, suggestedTitle: 'Bases - Quiz 1',
+    documents: [], documentsLoaded: true,
+  }));
+  assert.match(html, /value="Bases - Quiz 1"/);
+  assert.equal((html.match(/name="count"/g) ?? []).length, 3);
+  for (const count of [5, 10, 15]) assert.match(html, new RegExp(`>${count} <span class="sr-only">preguntas`));
+  assert.match(html, /type="submit"[^>]*disabled=""/);
+  assert.doesNotMatch(html, /Gemini|Tema o alcance|type="number"|type="checkbox"/);
 });

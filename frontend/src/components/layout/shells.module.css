@@ -11,7 +11,6 @@
 .workspaceColumns :global(.activity-player) { inline-size: 100%; }
 .workspaceColumns :global(.quiz-options label) { min-block-size: 60px; }
 .workspaceColumns :global(.activities-panel) { min-inline-size: 0; }
-.workspaceColumns :global(.bank-fields) { min-inline-size: 0; }
 .workspace :global(.academic-recovery) { margin-block-end: 16px; }
 .workspace :global(.academic-recovery .actions) { flex-wrap: wrap; }
 .workspace :global(.academic-recovery .hint) { margin-block-end: 4px; }

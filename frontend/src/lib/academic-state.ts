@@ -1,6 +1,6 @@
 import { crosswordAnswers, freezeSubmission, type Activity, type ActivityType, type Bank, type DocumentSource, type Evaluation, type Submission } from './activities.ts';
 
-export type Tool = 'catalog' | 'bank' | 'attempt' | 'reading' | 'generate';
+export type Tool = 'catalog' | 'attempt' | 'reading' | 'generate';
 export type Panel = 'sources' | 'learning' | 'study';
 export const INITIAL_BANK = JSON.stringify({ validated: false, questions: [], words: [] }, null, 2);
 export type BankDraft = { raw: string; topic: string; type: ActivityType; count: number; gridSize: number; bank: Bank | null; reviewed: boolean; sourceFingerprint: string | null; dirty: boolean; publishing: boolean };

@@ -19,12 +19,12 @@ public class JdbcAcademicDraftRepository implements AcademicDraftRepository {
     public JdbcAcademicDraftRepository(JdbcTemplate db, ObjectMapper json) { this.db = db; this.json = json; }
     @Override public void insert(StoredAcademicDraft d) {
         var s = d.selection();
-        db.update("INSERT INTO academic_drafts(id,owner_id,subject_id,document_id,family,topic,item_count,grid_size,extraction_version,extraction_fingerprint,fragment_indexes_json,private_response_json,generator_version,validation_json,revision,status,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_REVIEW',?,?,?)",
+        db.update("INSERT INTO academic_drafts(id,owner_id,subject_id,document_id,family,topic,item_count,grid_size,extraction_version,extraction_fingerprint,fragment_indexes_json,private_response_json,generator_version,validation_json,revision,status,created_at,updated_at,expires_at,display_title,requested_title) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'AWAITING_REVIEW',?,?,?,?,?)",
                 d.id().toString(), d.owner().toString(), d.subject().toString(), s.documentId().toString(), s.type().name(), s.topic(),
                 s.count(), s.gridSize(), s.extractionVersion(), d.extractionFingerprint(),
                 json.writeValueAsString(s.documents().isEmpty() ? s.fragmentIndexes() : s.documents()),
                 json.writeValueAsString(d.response()), d.response().generatorVersion(), validations(d.revision()), d.revision(),
-                Timestamp.from(d.createdAt()), Timestamp.from(d.updatedAt()), Timestamp.from(d.expiresAt()));
+                Timestamp.from(d.createdAt()), Timestamp.from(d.updatedAt()), Timestamp.from(d.expiresAt()), d.displayTitle(), d.requestedTitle());
     }
     @Override public Optional<StoredAcademicDraft> find(UUID id, boolean lock) {
         return db.query("SELECT * FROM academic_drafts WHERE id=?" + (lock ? " FOR UPDATE" : ""), this::read, id.toString()).stream().findFirst();
@@ -33,6 +33,16 @@ public class JdbcAcademicDraftRepository implements AcademicDraftRepository {
         var rows = db.query("SELECT archived FROM subjects WHERE id=? AND user_id=? FOR UPDATE",
                 (rs, n) -> !rs.getBoolean(1), subject.toString(), owner.toString());
         return !rows.isEmpty() && rows.getFirst();
+    }
+    @Override public long nextNumber(UUID subject, ActivityFamily family) {
+        return db.query("SELECT last_number FROM academic_activity_sequences WHERE subject_id=? AND family=?",
+                (rs, n) -> rs.getLong(1), subject.toString(), family.name()).stream().findFirst().orElse(0L) + 1;
+    }
+    @Override public long allocateNumber(UUID subject, ActivityFamily family) {
+        db.update("INSERT INTO academic_activity_sequences(subject_id,family,last_number) VALUES (?,?,1) "
+                + "ON DUPLICATE KEY UPDATE last_number=last_number+1", subject.toString(), family.name());
+        return db.queryForObject("SELECT last_number FROM academic_activity_sequences WHERE subject_id=? AND family=? FOR UPDATE",
+                Long.class, subject.toString(), family.name());
     }
     @Override public boolean updateRevision(StoredAcademicDraft d, int expected) {
         return db.update("UPDATE academic_drafts SET private_response_json=?,validation_json=?,revision=?,updated_at=? WHERE id=? AND revision=? AND status='AWAITING_REVIEW'",
@@ -59,7 +69,8 @@ public class JdbcAcademicDraftRepository implements AcademicDraftRepository {
         return new StoredAcademicDraft(uuid(r, "id"), uuid(r, "owner_id"), uuid(r, "subject_id"), selection,
                 r.getString("extraction_fingerprint"), json.readValue(r.getString("private_response_json"), Response.class), r.getInt("revision"),
                 r.getTimestamp("created_at").toInstant(), r.getTimestamp("updated_at").toInstant(), r.getTimestamp("expires_at").toInstant(),
-                uuid(r, "published_activity_id"), uuid(r, "publication_key"), r.getString("publication_fingerprint"));
+                uuid(r, "published_activity_id"), uuid(r, "publication_key"), r.getString("publication_fingerprint"),
+                r.getString("display_title"), r.getString("requested_title"));
     }
     private UUID uuid(ResultSet r, String column) throws SQLException { String value = r.getString(column); return value == null ? null : UUID.fromString(value); }
 }
