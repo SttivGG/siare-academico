@@ -42,6 +42,18 @@ if (Test-Path -LiteralPath $activeDeploymentPath) {
         $script:SiareComposeArgs += @('--file', (Resolve-Path -LiteralPath (Join-Path $script:SiareRoot $file)).Path)
     }
 }
+$installerEnv = Join-Path $script:SiareRoot '.local/installer/settings.env'
+$installerGemini = Join-Path $script:SiareRoot '.local/installer/gemini.compose.json'
+if (Test-Path -LiteralPath $installerEnv) { $script:SiareComposeArgs += @('--env-file', $installerEnv) }
+if (Test-Path -LiteralPath $installerGemini) { $script:SiareComposeArgs += @('--file', $installerGemini) }
+
+function Start-SiareServices([string[]]$Services, [int]$WaitTimeout, [switch]$NoRecreate, [switch]$Offline, [switch]$NoDependencies) {
+    $options = @('--no-build')
+    if ($NoRecreate) { $options += '--no-recreate' }
+    if ($Offline) { $options += @('--pull', 'never') }
+    if ($NoDependencies) { $options += '--no-deps' }
+    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @options @Services
+}
 
 function Assert-SiareDeploymentImages {
     if ($null -eq $script:SiareActiveDeployment) { return }
@@ -75,7 +87,7 @@ function Get-SiareContainers {
 function Assert-SiareVolume([string]$Name) {
     $v = @(& docker volume inspect $Name | ConvertFrom-Json)
     if ($LASTEXITCODE -ne 0) { throw "Falta volumen persistente $Name. Recupera el respaldo; no se creara un reemplazo vacio." }
-    if ($v[0].Labels.'io.siare.instance' -ne $script:SiareInstance -or $v[0].Labels.'com.docker.compose.project' -ne $script:SiareProject) {
+    if (!$v[0].Labels -or $v[0].Labels.'io.siare.instance' -ne $script:SiareInstance -or $v[0].Labels.'com.docker.compose.project' -ne $script:SiareProject) {
         throw "Volumen $Name ajeno a esta instancia."
     }
 }

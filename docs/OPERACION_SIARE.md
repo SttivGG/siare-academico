@@ -30,7 +30,7 @@ La generación está reservada a `USER` y comprueba propiedad y materia activa. 
 
 ## Configuración
 
-Sigue los [requisitos y pasos de instalación](../README.md#arrancar-desde-powershell). Las dos composiciones y `.env.example` describen los parámetros de la aplicación. Configura los valores en archivos privados y valida con `docker compose config --quiet`.
+Sigue la [instalación rápida en Windows](../README.md#instalación-rápida-en-windows). El instalador y el configurador de proveedores aplican este procedimiento. Las dos composiciones y `.env.example` documentan los parámetros para la operación manual. Configura los valores en archivos privados y valida con `docker compose config --quiet`.
 
 - Para habilitar la entrega del outbox en una instancia nueva, configura `PROGRESS_*` y verifica los esquemas de Cassandra y ClickHouse con `scripts/Initialize-SiareProgressSchema.ps1`. Usa `-Apply` únicamente para aplicar el DDL revisado a la instancia identificada. Habilita `PROGRESS_DELIVERY_ENABLED` al confirmar que Express puede leer y escribir.
 - Para aprendizaje configura `LEARNING_ENABLED`, `LEARNING_SERVICE_TOKEN` y `LEARNING_PSEUDONYM_KEY` privados. El token debe coincidir en Spring y Flask. El baseline es la configuración de operación. El modelo logístico `ml-v1` usa un artefacto sintetizado y queda para experimentación controlada.
@@ -69,6 +69,18 @@ Incluye el overlay después de `compose.datos.yml` y `compose.apps.yml`. Si la i
 Ejecuta `scripts/Start-Siare.ps1` y `scripts/Test-Siare.ps1` desde la raíz. Confirma los nueve servicios saludables, el BFF en `127.0.0.1:3100/api/health` y Spring en `127.0.0.1:8180/health`. Usa `-SkipBuild` cuando las imágenes aprobadas ya estén disponibles.
 
 Para actualizar una instancia existente, inventaría los contenedores, las imágenes y los montajes. Conserva las referencias de reversión, el manifiesto anterior y sus archivos privados. Valida los hashes del modelo Compose y usa `up -d --no-deps --wait` para los servicios que requieran recreación. Confirma la salud y el flujo afectado antes de dar por aprobado el cambio. El manifiesto local `.local/active-deployment.json` fija imágenes por ID y resuelve sus archivos desde la raíz.
+
+### Validación de la candidata v1.0.1
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-SiareInstaller.ps1` comprueba aprovisionamiento y estado de recuperación, conflictos, reejecución y configuración de proveedores con un modelo Compose real y credenciales de prueba. La suite `frontend/tests/e2e/oidc.spec.ts` verifica el acceso en escritorio y móvil con disponibilidad controlada.
+
+La certificación requiere una instalación en otro equipo Windows con Docker Desktop en WSL2 y los puertos 3100 y 8180 libres. El equipo de desarrollo operó con 5,79 GiB de memoria asignada al motor y unos 2,1 GiB libres en Windows con la instalación habitual activa.
+
+1. Clona la rama candidata. Instala con `-SkipProviders`, verifica los nueve contenedores, Flyway V1–V8 y el acceso web. Conserva el log sin secretos.
+2. Repite el comando en la misma copia y compara la identidad, los volúmenes y los hashes de `.env`, MFA y JWT. En una segunda prueba de alta, interrumpe la primera ejecución durante la construcción y reanuda con el mismo comando.
+3. Crea una cuenta descartable en ese entorno. Completa una actividad para comprobar la entrega del outbox, la consulta de progreso y las recomendaciones del baseline. Conserva la evidencia de esa cuenta de prueba.
+4. En el mismo entorno activa Google y GitLab uno a uno. Comprueba registro, inicio de sesión, vinculación y conservación de la sesión tras reejecutar el configurador. Activa Gemini con una clave de prueba propia y genera un borrador usando material autorizado de prueba.
+5. Adjunta los resultados a la PR antes de fusionar o etiquetar v1.0.1.
 
 Conserva las redes, los volúmenes externos, `.env`, el volumen JWT y la clave AES de MFA. Comprueba Flyway antes y después de actualizar. V4 conserva el esquema binario aplicado y el checksum `1208215097`. Si falla el cambio, restaura el manifiesto y las referencias aprobadas, recrea solo los servicios afectados y repite `Test-Siare.ps1`. Para recuperar persistencia sigue el ensayo documentado y verifica el respaldo en una instancia aislada. [Continuidad y respaldo](MIGRACION_H1.md) · [Reconciliación de los almacenes](H7_C2_CIERRE_OPERACIONAL_20261130.md)
 

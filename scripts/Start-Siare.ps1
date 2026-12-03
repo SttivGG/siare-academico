@@ -7,9 +7,20 @@ Assert-SiareDocker
 Assert-SiareOwnership
 Assert-SiareReadyForSplit
 Assert-SiareExclusiveVolumes
+$installerJournal = Join-Path $script:SiareRoot '.local/installer/provision.json'
+$installed = Test-Path -LiteralPath $installerJournal
+if ($installed) {
+    $journal = Get-Content -Raw -LiteralPath $installerJournal | ConvertFrom-Json
+    if ($journal.phase -ne 'complete' -or $journal.instance -cne $script:SiareInstance -or $journal.project -cne $script:SiareProject) {
+        throw 'Reanuda la instalación con Install-Siare.ps1 antes de usar Start-Siare.ps1.'
+    }
+    foreach ($suffix in @($script:SiareLegacyVolumes + 'clickhouse-data')) {
+        Assert-SiareVolume ($script:SiareProject + '_' + $suffix)
+    }
+}
 & (Join-Path $PSScriptRoot 'Initialize-H1.ps1')
 & (Join-Path $PSScriptRoot 'Initialize-SiareInfrastructure.ps1')
-& (Join-Path $PSScriptRoot 'Initialize-SiareKeys.ps1')
+& (Join-Path $PSScriptRoot 'Initialize-SiareKeys.ps1') -VerifyOnly:$installed
 Test-SiareComposeFiles
 Assert-SiareDeploymentImages
 
@@ -26,16 +37,14 @@ if ($existing.Count -eq 0) {
 $previousLimit = $env:COMPOSE_PARALLEL_LIMIT
 $env:COMPOSE_PARALLEL_LIMIT = '1'
 try {
-    $imageArgs = @()
-    if ($null -ne $script:SiareActiveDeployment) {
-        $imageArgs = @('--no-build', '--pull', 'never')
-    } elseif (!$SkipBuild) {
+    if ($null -eq $script:SiareActiveDeployment -and !$SkipBuild) {
         # Build one service at a time, including when Compose delegates to Bake.
         foreach ($service in @('core-api', 'content-ai', 'progress-api', 'frontend')) {
             Invoke-SiareCompose build $service
         }
     }
-    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @imageArgs @script:SiareDataServices
-    Invoke-SiareCompose up --detach --wait --wait-timeout $WaitTimeout @imageArgs @script:SiareAppServices
+    $offline = $null -ne $script:SiareActiveDeployment
+    Start-SiareServices -Services $script:SiareDataServices -WaitTimeout $WaitTimeout -Offline:$offline
+    Start-SiareServices -Services $script:SiareAppServices -WaitTimeout $WaitTimeout -Offline:$offline
 } finally { $env:COMPOSE_PARALLEL_LIMIT = $previousLimit }
 & (Join-Path $PSScriptRoot 'Test-Siare.ps1')

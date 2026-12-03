@@ -31,7 +31,7 @@ export default async function Home() {
       <ol className={styles.steps} role="list">
         <li><span className={styles.stepIcon}><Icon name="book" /></span><div><h2>Organiza</h2><p>Crea materias y conserva sus fuentes en un solo espacio.</p></div></li>
         <li><span className={styles.stepIcon}><Icon name="file" /></span><div><h2>Comprende</h2><p>Consulta tus documentos y revisa el material de estudio.</p></div></li>
-        <li><span className={styles.stepIcon}><Icon name="study" /></span><div><h2>Practica</h2><p>Prepara bancos revisados y responde Quiz y Crucigramas con evaluación.</p></div></li>
+        <li><span className={styles.stepIcon}><Icon name="study" /></span><div><h2>Practica</h2><p>Genera Quiz y Crucigramas a partir de tus documentos y recibe una evaluación al resolverlos.</p></div></li>
       </ol>
     </main>
     <footer className={styles.footer}><span>SIARE Académico · Tu espacio de aprendizaje</span><span role="status">{ready ? "Servicio de acceso disponible" : "Servicio de acceso no disponible"}</span></footer>

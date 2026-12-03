@@ -1,5 +1,61 @@
 # SIARE Académico
 
+### Instalación rápida en Windows
+
+Necesitas Git, Windows PowerShell 5.1 o PowerShell 7 y [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) iniciado con contenedores Linux, backend WSL2 y Compose 2.33.1 o posterior. Usa un equipo de 16 GB de RAM, reserva aproximadamente 8 GiB para Docker/WSL2 y deja al menos 15 GiB libres en los discos del repositorio y de Docker. La primera compilación necesita conexión a Docker Hub y a los repositorios de dependencias.
+
+```powershell
+git clone https://github.com/SttivGG/siare-academico.git
+cd siare-academico
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-Siare.ps1
+```
+
+El instalador prepara los nueve servicios, Flyway V1–V8, progreso, analítica y el baseline de aprendizaje adaptativo. Abre <http://127.0.0.1:3100> tras verificar el arranque. El registro con correo y contraseña queda disponible. Usa `-SkipProviders` para omitir las preguntas de Google, GitLab y Gemini y `-NoBrowser` para evitar la apertura automática.
+
+El log está en `.local/installer/install.log`. Si una etapa falla, corrige la causa indicada y repite el mismo comando. Guarda un respaldo de `.env`, la carpeta privada `.local/installer`, la clave MFA externa y los volúmenes de la instalación.
+
+Para probar la candidata antes de fusionarla, ejecuta `git switch --track origin/feature/automated-installer` justo después de clonar. Consulta la [validación pendiente](docs/OPERACION_SIARE.md#validación-de-la-candidata-v101).
+
+#### Iniciar, detener y actualizar
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Siare.ps1 -SkipBuild
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Siare.ps1
+```
+
+Desde el mismo repositorio, ejecuta `git pull --ff-only` y vuelve a correr `Install-Siare.ps1 -Update` con PowerShell. El instalador conserva las imágenes de reversión y aprovecha los builds registrados. Si tu instalación usa `.local/active-deployment.json` con imágenes fijadas, sigue el [procedimiento de actualización selectiva](docs/OPERACION_SIARE.md#despliegue-y-recuperación).
+
+#### Google, GitLab y Gemini
+
+Puedes configurarlos durante la instalación o ejecutar después este comando, sustituyendo `Google` por `GitLab` o `Gemini`. También puedes ejecutar el configurador sin `-Provider` para revisar los tres.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Configure-SiareProviders.ps1 -Provider Google
+```
+
+| Proveedor | Configuración | Callback local |
+| --- | --- | --- |
+| Google | Crea un cliente OAuth de tipo **Aplicación web**, configura el consentimiento y añade usuarios de prueba cuando corresponda. [Google Auth Platform](https://console.cloud.google.com/auth/clients) · [Guía oficial](https://developers.google.com/workspace/guides/create-credentials) | `http://127.0.0.1:3100/api/oidc/callback/google` |
+| GitLab.com | Crea una aplicación **confidencial** con los ámbitos `openid`, `email` y `profile`. [Aplicaciones de GitLab.com](https://gitlab.com/-/user_settings/applications) · [Guía oficial](https://docs.gitlab.com/integration/oauth_provider/) | `http://127.0.0.1:3100/api/oidc/callback/gitlab` |
+| Gemini | Crea una API Key propia. El asistente configura `gemini-3.5-flash-lite`, comprueba el acceso y realiza una generación JSON mínima desde Flask. La consulta puede usar cuota. [Google AI Studio](https://aistudio.google.com/apikey) | |
+
+Copia el callback tal como aparece, sin barra final, y abre SIARE con `127.0.0.1`. Para un despliegue público usa un dominio HTTPS, ajusta `APP_ORIGIN` y activa `SESSION_COOKIE_SECURE=true`. Registra en el proveedor los callbacks HTTPS exactos de ese dominio y configura la instancia según [H2-B2](docs/H2B2_OIDC.md).
+
+El configurador guarda los secretos con acceso restringido bajo `.local/installer`, ignorado por Git. Los cambios en Google y GitLab requieren aplicar variables a Spring. Gemini prepara Flask primero y habilita Spring tras la prueba de generación. Si necesitas reemplazar una clave de Gemini pendiente, vuelve a ejecutar el instalador con `-RetryGemini` o el configurador con `-Provider Gemini -RetryGemini`.
+
+#### Errores frecuentes
+
+| Síntoma | Acción |
+| --- | --- |
+| Docker Engine no responde | Abre Docker Desktop, espera a que el motor arranque y revisa `docker context show` y `wsl --list --verbose`. |
+| Puerto 3100 o 8180 ocupado | Identifica el responsable con `Get-NetTCPConnection -State Listen -LocalPort 3100,8180`. Libera el puerto desde la aplicación propietaria. |
+| Falta memoria o disco | Cierra aplicaciones antes del build. Revisa el espacio del disco de Docker y del repositorio y los recursos asignados a WSL2. |
+| Fallan las descargas | Revisa DNS, proxy y certificados de Windows y Docker Desktop. Docker Hub puede requerir sesión si se alcanza su límite de descargas. |
+| Identidad, volúmenes o credenciales inconsistentes | Recupera los archivos y volúmenes originales. Para una copia nueva, elige un directorio y un `-ProjectName` distintos, con los puertos libres. |
+| No aparece Google o GitLab | Ejecuta el configurador del proveedor y comprueba el callback, el identificador y el secreto de la aplicación OAuth. |
+
+## Descripción del sistema
+
 SIARE es un sistema de aprendizaje y refuerzo educativo. En el Cuaderno de Sorvo, un estudiante puede organizar materias, cargar y consultar documentos, generar un Quiz o Crucigrama con fuentes autorizadas, resolverlo y revisar su progreso y recomendaciones.
 
 Next.js se comunica con Spring, que gestiona identidad, documentos, actividades e intentos. Flask ejecuta extracción, OCR, generación Gemini y aprendizaje adaptativo. Express consolida el progreso y la analítica a partir de los intentos evaluados. [Arquitectura y operación](docs/OPERACION_SIARE.md) · [API](docs/openapi.json) · [Índice documental](docs/INDEX.md)
@@ -40,6 +96,8 @@ En **Estudiar**, selecciona documentos procesados, autoriza el uso de sus fragme
 No necesitas Java, Python o Node instalados en Windows para ejecutar la composición. Para desarrollar fuera de Docker, usa JDK 21, Python 3.12 y Node.js 24.
 
 ## Arrancar desde PowerShell
+
+Los comandos de esta sección corresponden a la instalación manual avanzada.
 
 Ejecuta desde la raíz del repositorio:
 
@@ -203,7 +261,7 @@ Flask comprueba MongoDB con el usuario de aplicación y Redis con contraseña; E
 
 Flyway crea `users` y `subjects` en MySQL mediante `V1__users_and_subjects.sql`; Hibernate valida el esquema con `ddl-auto=validate`. El correo tiene una restricción UNIQUE y las materias una clave foránea a su propietario. Las fechas usan UTC. MongoDB conserva su usuario limitado y guarda originales en `fs.files`/`fs.chunks`, metadatos en `document_metadata` y texto en `document_fragments`. Redis conserva AOF. Cassandra usa un nodo sin autenticación, accesible únicamente desde la red interna de desarrollo. El Compose sigue siendo local: el despliegue de producción necesita TLS, secretos administrados, roles de Cassandra y copias de seguridad.
 
-Los usuarios y materias se guardan en MySQL. MongoDB se reserva para documentos y contenidos; Cassandra para intentos y eventos; Redis para caché. La Fase 1 no implementa ML ni actividades educativas.
+Los usuarios, materias y sesiones se guardan en MySQL. MongoDB almacena documentos y contenidos, Cassandra organiza intentos y progreso, Redis conserva la caché y el estado efímero de OIDC, y ClickHouse sirve los indicadores.
 
 ## Memoria y equipo de 16 GB
 
@@ -301,12 +359,6 @@ Pop-Location
 ```
 
 No ejecutes ese servidor a la vez que el frontend Docker en el puerto 3100. Gunicorn se utiliza en Linux/Docker; para depurar Flask en Windows usa `python -m flask --app wsgi run` y configura primero las variables de conexión. Las bases de la composición no tienen puertos host: ejecuta los clientes desde los contenedores para mantener el aislamiento.
-
-## Próximos pasos
-
-1. Recibir capturas o especificaciones de Nexo antes de adaptar la identidad visual.
-2. Diseñar el modelo de particionado Cassandra para las siguientes fases.
-3. Desarrollar Quiz y Crossword con sus productos Abstract Factory durante la fase de actividades.
 
 Las decisiones de dependencia y las fuentes oficiales consultadas están en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
