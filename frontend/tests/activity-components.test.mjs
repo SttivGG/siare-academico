@@ -13,17 +13,26 @@ const ownerPath = new URL('owner.mjs', directory);
 await writeFile(ownerPath, `import {useSyncExternalStore} from 'react'; let entry; export function configure(value){entry=value} export function useAcademic(){return {...entry,state:useSyncExternalStore(entry.controller.subscribe,entry.controller.getSnapshot,entry.controller.getSnapshot)}}`);
 const { configure } = await import(ownerPath.href);
 function owner(activity) { const controller = new AcademicController('user', activity?.subjectId ?? 'subject'); if (activity) controller.open(activity); configure({controller, recovery:{getSnapshot:()=>({enabled:false})}}); }
+const cssModule = 'data:text/javascript,export default new Proxy({}, {get: (_, name) => name})';
 async function compile(name) {
   const source = (await readFile(new URL(`../src/components/${name}.tsx`, import.meta.url), 'utf8'))
     .replaceAll("'../lib/api'", "'data:text/javascript,export async function api(){throw new Error(%22Unexpected HTTP request%22)}'")
     .replaceAll("'./academic-provider'", JSON.stringify(ownerPath.href))
     .replaceAll("'../lib/academic-state'", JSON.stringify(new URL('../src/lib/academic-state.ts', import.meta.url).href))
-    .replaceAll("'../lib/activities'", JSON.stringify(new URL('../src/lib/activities.ts', import.meta.url).href));
+    .replaceAll("'../lib/activities'", JSON.stringify(new URL('../src/lib/activities.ts', import.meta.url).href))
+    .replace(/['"]\.\/[^'"]+\.module\.css['"]/g, JSON.stringify(cssModule))
+    .replace(/['"]\.\/(study-workspace|study-results|ui\/dialog|ui\/icon|primitives)['"]/g, (_match, dependency) =>
+      JSON.stringify(new URL(`${dependency.replace('ui/', '')}.mjs`, directory).href));
   const output = ts.transpileModule(source, { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-  const target = new URL(`${name}.mjs`, directory); await writeFile(target, output); return import(target.href);
+  const target = new URL(`${name.split('/').at(-1)}.mjs`, directory); await writeFile(target, output); return import(target.href);
 }
-const { ActivityPlayer, EvaluationView } = await compile('activity-player');
-const { ActivityBankEditor } = await compile('activity-bank-editor');
+await compile('ui/primitives');
+await compile('ui/dialog');
+await compile('ui/icon');
+await compile('study-workspace');
+const { EvaluationView } = await compile('study-results');
+const { ActivityPlayer } = await compile('activity-player');
+const { ActivityGenerationForm } = await compile('activity-generation-form');
 const read = name => readFile(new URL(`./fixtures/h3/${name}.json`, import.meta.url), 'utf8').then(JSON.parse);
 test('quiz presents real options and navigation without any answer key before evaluation', async () => {
   const activity = await read('quiz'); owner(activity);
@@ -39,8 +48,11 @@ test('crossword renders only public cells, numbered clues and keyboard instructi
   assert.doesNotMatch(html, /SOL|LUNA|Respuesta esperada/);
 });
 test('authorized evaluation renders server score, expected answers and rationale', async () => {
-  const html = renderToStaticMarkup(React.createElement(EvaluationView, { result: await read('result') }));
+  const result = await read('result');
+  const html = renderToStaticMarkup(React.createElement(EvaluationView, { result }));
   assert.match(html, /50/); assert.match(html, /Respuesta esperada/); assert.match(html, /2 \+ 2 = 4/);
+  const fractional = renderToStaticMarkup(React.createElement(EvaluationView, { result: { ...result, percentage: 33.33333333333333 } }));
+  assert.match(fractional, /33,33%/);
 });
 
 test('DT-02: only valid evaluation dates render, consistently in America/Bogota', async () => {
@@ -52,18 +64,14 @@ test('DT-02: only valid evaluation dates render, consistently in America/Bogota'
   const html = renderToStaticMarkup(React.createElement(EvaluationView, { result: { ...result, occurredAt: '2026-11-20T02:30:00Z' } }));
   assert.match(html, /19\/11\/2026/);
 });
-test('an empty bank starts with publication disabled and offers the Gemini-ready state', () => {
-  owner();
-  const html = renderToStaticMarkup(React.createElement(ActivityBankEditor, { subjectId: 'subject', document: null, onCreated() {} }));
-  assert.match(html, /banco manual existente/);
-  assert.match(html, /Sin documento asociado\. Selecciona un documento READY para usar Gemini/);
-  assert.match(html, /disabled=""[^>]*>Crear Quiz revisado/);
-});
-
-test('a READY document and Quiz expose the automatic Gemini action', () => {
-  owner();
-  const document = { documentId: '00000000-0000-4000-8000-000000000999', originalFilename: 'synthetic.pdf' };
-  const html = renderToStaticMarkup(React.createElement(ActivityBankEditor, { subjectId: 'subject', document, onCreated() {} }));
-  assert.match(html, /Crear automáticamente con Gemini/);
-  assert.match(html, /Generar Quiz con Gemini/);
+test('generation starts with three quiz counts and a suggested title, and requires material', () => {
+  const html = renderToStaticMarkup(React.createElement(ActivityGenerationForm, {
+    settings: { documentIds: [], type: 'QUIZ', count: 10 }, suggestedTitle: 'Bases - Quiz 1',
+    documents: [], documentsLoaded: true,
+  }));
+  assert.match(html, /value="Bases - Quiz 1"/);
+  assert.equal((html.match(/name="count"/g) ?? []).length, 3);
+  for (const count of [5, 10, 15]) assert.match(html, new RegExp(`>${count} <span class="sr-only">preguntas`));
+  assert.match(html, /type="submit"[^>]*disabled=""/);
+  assert.doesNotMatch(html, /Gemini|Tema o alcance|type="number"|type="checkbox"/);
 });

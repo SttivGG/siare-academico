@@ -1,5 +1,9 @@
 # Integración Gemini con SIARE Académico
 
+Este documento registra la integración original de la PR #19. Para configurar
+y usar la generación operacional desde Sorvo, consulta la [guía de operación](OPERACION_SIARE.md)
+y el [flujo vigente](H7_GENERACION_AUTONOMA.md).
+
 ## Estado
 
 Gemini es un motor generativo externo utilizado exclusivamente desde `content-ai`.

@@ -1,113 +1,50 @@
-"""Servicio independiente que transforma intentos en un resultado de riesgo.
+"""Agrupa intentos y analiza cada tema con un modelo ya cargado."""
 
-Actualmente usa el baseline sintético. La implementación logistic puede sustituir
-esta clase sin modificar autenticación ni rutas Flask.
-"""
+from collections import defaultdict
 
-from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
-
-from app.ml.baseline.error_rate import error_rate_risk
+from app.ml.baseline.error_rate import MINIMUM_BASELINE_SAMPLES, error_rate_risk
 from app.ml.contracts import Attempt
 from app.ml.feature_pipeline import build_topic_features
-from app.ml.inference.insufficient_evidence import insufficient_evidence_response
-from app.ml.training.dataset import feature_row
 from app.ml.models.base import RiskModel
+from app.ml.training.dataset import feature_row
 
 
 class LearningInferenceService:
-    """Calcula recomendaciones con baseline o con un modelo ya cargado.
-
-    El servicio no recibe datos ni instrucción para entrenar. Los modelos
-    supervisados deben haberse aprobado y cargado antes de iniciar Flask.
-    """
-
-    def __init__(self, model: RiskModel | None = None):
+    def __init__(self, model: RiskModel | None = None, minimum: int = MINIMUM_BASELINE_SAMPLES):
         self.model = model
+        self.minimum = minimum
+
+    def evidence(self, attempts: list[Attempt]) -> list[dict]:
+        by_topic = defaultdict(list)
+        for attempt in attempts:
+            by_topic[attempt.topic_id].append(attempt)
+        return [self.analyze_topic(topic, items) for topic, items in sorted(by_topic.items())]
 
     def analyze_topic(self, topic_id: str, attempts: list[Attempt]) -> dict:
-        """Calcula una respuesta por tema sin usar datos futuros al corte."""
-        topic_attempts = [attempt for attempt in attempts if attempt.topic_id == topic_id]
-        baseline = error_rate_risk(topic_attempts)
-
-        if baseline["insufficientEvidence"]:
-            return insufficient_evidence_response(topic_id, baseline["sampleCount"])
-
+        baseline = error_rate_risk(attempts, self.minimum)
+        count = baseline["sampleCount"]
+        difficulty = baseline["riskScore"]
+        prediction = None
+        if difficulty is None:
+            status, action = "INSUFFICIENT_EVIDENCE", "COLLECT_EVIDENCE"
+            observed = "Se consideró un intento." if count == 1 else f"Se consideraron {count} intentos."
+            explanation = f"{observed} Completa al menos {self.minimum} en este tema."
+        else:
+            successful = sum(attempt.correct for attempt in attempts)
+            if self.model is not None:
+                cut = max(attempt.occurred_at for attempt in attempts)
+                prediction = self.model.predict_risk(feature_row(build_topic_features(attempts, topic_id, cut)))
+                if not 0 <= prediction <= 1:
+                    raise ValueError("Resultado supervisado inválido.")
+            explanation = f"{successful} de {count} intentos alcanzaron el umbral de éxito."
+            if successful == count:
+                status, action = "SATISFACTORY", "MAINTAIN_LEVEL"
+            else:
+                status = "OBSERVED_DIFFICULTY"
+                criterion = difficulty if prediction is None else prediction
+                action = "PRACTICE_TOPIC" if criterion >= 0.5 else "REVIEW_TOPIC"
+        result = {"topicId": topic_id, "difficultyScore": difficulty, "observationCount": count,
+                  "status": status, "action": action, "explanation": explanation}
         if self.model is not None:
-            decision_time = max(attempt.occurred_at for attempt in topic_attempts)
-            features = build_topic_features(attempts, topic_id, decision_time)
-
-            if not hasattr(self.model, "predict_risk"):
-                raise RuntimeError("El modelo cargado no implementa inferencia")
-
-            try:
-                risk_row = feature_row(features)
-            except (KeyError, TypeError, ValueError) as error:
-                raise RuntimeError("Las características no coinciden con el modelo") from error
-
-            risk = self.model.predict_risk(risk_row)
-            return {
-                "modelVersion": self.model.model_version,
-                "insufficientEvidence": False,
-                "riskTopics": [{
-                    "topicId": topic_id,
-                    "riskScore": risk,
-                    "sampleCount": baseline["sampleCount"],
-                }],
-                "recommendations": [{
-                    "topicId": topic_id,
-                    "action": "PRACTICE" if risk >= 0.5 else "MAINTAIN",
-                    "reason": "Riesgo calculado por el modelo supervisado cargado",
-                    "predictive": True,
-                }],
-            }
-
-        risk = baseline["riskScore"]
-        return {
-            "modelVersion": "baseline-error-rate-v1",
-            "insufficientEvidence": False,
-            "riskTopics": [{
-                "topicId": topic_id,
-                "riskScore": risk,
-                "sampleCount": baseline["sampleCount"],
-            }],
-            "recommendations": [{
-                "topicId": topic_id,
-                "action": "PRACTICE" if risk >= 0.5 else "MAINTAIN",
-                "reason": "Riesgo calculado por la tasa simple de errores",
-                "predictive": False,
-            }],
-        }
-
-    def analyze_topics(self, topic_ids: list[str], attempts: list[Attempt]) -> dict:
-        """Combina resultados por tema usando hasta cuatro hilos locales de CPU."""
-        if not topic_ids:
-            return {
-                "modelVersion": self.model.model_version if self.model is not None else "baseline-error-rate-v1",
-                "insufficientEvidence": True,
-                "riskTopics": [],
-                "recommendations": [],
-            }
-
-        with ThreadPoolExecutor(max_workers=min(4, len(topic_ids))) as executor:
-            results = list(executor.map(
-                lambda topic_id: self.analyze_topic(topic_id, attempts),
-                topic_ids,
-            ))
-
-        risk_topics = []
-        recommendations = []
-        insufficient = True
-
-        for result in results:
-            if not result["insufficientEvidence"]:
-                insufficient = False
-            risk_topics.extend(result["riskTopics"])
-            recommendations.extend(result["recommendations"])
-
-        return {
-            "modelVersion": self.model.model_version if self.model is not None else "baseline-error-rate-v1",
-            "insufficientEvidence": insufficient,
-            "riskTopics": risk_topics,
-            "recommendations": recommendations,
-        }
+            result["experimentalRiskScore"] = prediction
+        return result

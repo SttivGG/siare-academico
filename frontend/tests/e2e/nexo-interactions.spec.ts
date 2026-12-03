@@ -1,3 +1,4 @@
+import { expandNotebookSource, fixtureActivity, openNotebookTool } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -40,21 +41,21 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
   const question = { id:'q1', prompt:'Pregunta de teclado', options:[{id:'a',text:'Primera opción'},{id:'b',text:'Segunda opción'}],correctOptionId:'a',explanation:'Evaluación del servidor.',topic:'Repaso' };
   const bank = { validated:true,questions:[question,{...question,id:'q2',prompt:'Segunda pregunta'}],words:[{id:'w1',answer:'SOL',clue:'Estrella del sistema solar.',topic:'Repaso'},{id:'w2',answer:'LUNA',clue:'Satélite de la Tierra.',topic:'Repaso'}] };
   async function create(type: string) {
-    const response = await page.request.post(`/api/bff/subjects/${id}/activities`,{headers,data:{type,topic:'Repaso',count:2,gridSize:15,bank}}); expect(response.status()).toBe(201); return (await response.json()).activityId;
+    return (await fixtureActivity(page.request, id, headers, { type, topic:'Repaso', count:2, gridSize:15, bank })).activityId;
   }
   const quiz = await create('QUIZ'), crossword = await create('CROSSWORD');
-  await page.goto(`/materias/${id}`); await learning(page);
+  await page.goto(`/materias/${id}`); await openNotebookTool(page, 'catalog');
   async function open(activity: string) {
     const picker = page.locator('.catalog-picker'); if (await picker.getAttribute('open') === null) await picker.locator('summary').click();
-    await page.locator(`[data-activity-id="${activity}"]`).click(); await expect(page.locator('.activity-player > h3')).toBeFocused();
+    await page.locator(`[data-activity-id="${activity}"]`).click(); await expect(page.locator('[data-study-title]')).toBeFocused();
   }
   await open(quiz); await page.getByRole('radio', { name:'Primera opción' }).focus(); await page.keyboard.press('Space');
   await expect(page.getByRole('progressbar', { name:'Preguntas respondidas' })).toHaveAttribute('value','1');
-  const firstPrompt = await page.locator('.activity-player h4').textContent();
-  await page.getByRole('button',{name:'Siguiente',exact:true}).click(); await expect(page.locator('.activity-player h4')).toBeFocused();
-  await expect(page.locator('.activity-player h4')).not.toHaveText(firstPrompt!);
+  const firstPrompt = await page.locator('[data-study-prompt]').textContent();
+  await page.getByRole('button',{name:'Siguiente',exact:true}).click(); await expect(page.locator('[data-study-prompt]')).toBeFocused();
+  await expect(page.locator('[data-study-prompt]')).not.toHaveText(firstPrompt!);
   await page.getByRole('button',{name:'Anterior',exact:true}).click(); await expect(page.getByRole('radio',{name:'Primera opción'})).toBeChecked();
-  await open(crossword); const clue = page.locator('.clue-button').first(); await clue.click();
+  await open(crossword); const clue = page.locator('[aria-label="Pistas del crucigrama"] li button').first(); await clue.click();
   await expect(clue).toHaveAttribute('aria-current','true');
   const firstCell = page.locator('input:focus'); await expect(firstCell).toHaveAttribute('aria-describedby',new RegExp((await clue.getAttribute('id'))!.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')));
   await page.keyboard.type('S');
@@ -65,7 +66,7 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await clue.click(); const focused = page.locator('input:focus');
       const rect = await focused.boundingBox(); expect(rect!.y + rect!.height).toBeLessThan(height - (width<=700 ? 62 : 0));
-      await expect(page.locator('.crossword-cell[data-active-word=true]').first()).toBeVisible();
+      await expect(page.locator('[data-crossword-cell][data-active-word=true]').first()).toBeVisible();
     }
   }
   await page.emulateMedia({ reducedMotion:'reduce',forcedColors:'active' }); await clue.click();
@@ -75,20 +76,18 @@ test('H6-5: quiz focus/progress, crossword current clue and reduced-motion/force
   let submissions=0; let release!:()=>void;
   const gate = new Promise<void>(resolve=>{release=resolve;});
   await page.route(`**/api/bff/activities/${quiz}/submissions`,async route=>{submissions++;await gate;await route.continue();});
-  const send = page.getByRole('button',{name:'Enviar respuestas',exact:true}); await send.click();
+  const send = page.getByRole('button',{name:'Finalizar y calificar',exact:true}); await send.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Finalizar y calificar', exact: true }).click();
   await expect(page.getByRole('button',{name:'Obteniendo evaluación…'})).toBeDisabled(); expect(submissions).toBe(1);
-  release(); await expect(page.getByRole('status').filter({hasText:'aciertos'})).toBeVisible();
+  release(); await expect(page.getByRole('status').filter({hasText:'correctas'})).toBeVisible();
 });
 
-test('H6-5: lookup errors identify the field, focus it and retain both values',async({page,baseURL})=>{
+test('H6-5: attempts link to progress without requiring technical identifiers',async({page,baseURL})=>{
   const {id}=await setup(page,baseURL!); await page.goto(`/materias/${id}`); await learning(page);
-  await page.getByRole('button',{name:'Intentos',exact:true}).click();
-  const activity=page.getByLabel('ID de actividad'),attempt=page.getByLabel('ID de intento');
-  await activity.fill('actividad-incompleta');await attempt.fill('intento-incompleto');
-  await page.getByRole('button',{name:'Consultar evaluación',exact:true}).click();
-  await expect(activity).toBeFocused();await expect(activity).toHaveAttribute('aria-invalid','true');await expect(attempt).toHaveAttribute('aria-invalid','true');
-  await expect(activity).toHaveValue('actividad-incompleta');await expect(attempt).toHaveValue('intento-incompleto');
-  await expect(page.locator('#lookup-activity-error')).toBeVisible();await expect(page.locator('#lookup-attempt-error')).toBeVisible();
+  await openNotebookTool(page, 'attempt');
+  await expect(page.getByText('Completa una actividad para revisar aquí tus respuestas.')).toBeVisible();
+  await expect(page.getByRole('link', {name:'Ver progreso académico'})).toHaveAttribute('href','/inicio#progreso-academico');
+  await expect(page.getByRole('textbox', {name:/ID de actividad|ID de intento/})).toHaveCount(0);
 });
 
 test('H6-5: controlled source metadata distinguishes selection and a filter with no matches',async({page,baseURL})=>{
@@ -106,10 +105,10 @@ test('H6-5: controlled source metadata distinguishes selection and a filter with
       const search=page.getByRole('searchbox',{name:'Buscar documentos'});await search.fill('sin-coincidencia');
       await expect(page.getByRole('status').filter({hasText:'No hay documentos que coincidan'})).toBeVisible();
       await search.fill('');
-      const source=page.getByRole('button',{name:/Usar como fuente/});
-      if(await source.count())await source.click();
+      const row=await expandNotebookSource(page,'fuente-sintetica.pdf');
+      await row.getByRole('button',{name:/Ver documento/}).click();
       if(await nav.isVisible())await nav.getByRole('button',{name:'Fuentes',exact:true}).click();
-      await expect(page.locator('.document-list > li[data-selected=true]')).toBeVisible();
+      await expect(row.getByText('Abierto en el visor')).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }

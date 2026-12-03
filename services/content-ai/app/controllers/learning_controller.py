@@ -1,254 +1,123 @@
-"""Controlador HTTP interno para aprendizaje adaptativo.
-
-Este endpoint es propuesto hasta su aprobación. Spring debe validar permisos y
-materias antes de enviar datos mínimos a Flask.
-"""
+"""Contrato interno de análisis de aprendizaje v1."""
 
 import hmac
-from datetime import datetime
+import json
+import re
+from datetime import UTC, datetime
+from math import isfinite
 
 from flask import Blueprint, current_app, request
+from werkzeug.exceptions import RequestEntityTooLarge
 
-from app.ml.contracts import ContractValidationError, parse_attempts, validate_uuid
+from app.ml.contracts import Attempt, ContractValidationError, parse_timestamp, validate_uuid
 from app.ml.inference.inference_service import LearningInferenceService
 from app.views.learning_view import learning_response
 
-
 learning_blueprint = Blueprint("learning", __name__)
+BASELINE = "baseline-error-rate-v1"
+FIELDS = {"requestId", "studentId", "subjectId", "schemaVersion", "modelVersion",
+          "maxRecommendations", "observations"}
+OBSERVATION_FIELDS = {"attemptId", "topicId", "score", "durationMs", "occurredAt"}
 
 
-def compare_service_token(expected: str, authorization: str) -> bool:
-    """Compara el Bearer interno con comparación resistente a timing attacks."""
-    if not expected or len(expected) < 32:
-        return False
-
-    candidate = "Bearer " + expected
-    if len(candidate) != len(authorization):
-        return False
-    return hmac.compare_digest(candidate, authorization)
+def distinct_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ContractValidationError("Propiedad JSON duplicada.")
+    return result
 
 
-def validate_service_request():
-    """Valida autenticación, tipo de contenido y tamaño antes del contrato."""
-    secret = current_app.config.get("LEARNING_SERVICE_TOKEN", "")
-    authorization = request.headers.get("Authorization", "")
-
-    if not compare_service_token(secret, authorization):
-        return learning_response(None, {"errorCode": "UNAUTHORIZED"}, 401)
-
-    if request.mimetype != "application/json":
-        return learning_response(None, {"errorCode": "INVALID_CONTENT_TYPE"}, 415)
-
-    maximum = current_app.config.get("LEARNING_MAX_BYTES", 65536)
-    if request.content_length is not None and request.content_length > maximum:
-        return learning_response(None, {"errorCode": "REQUEST_TOO_LARGE"}, 413)
-
-    return None
+def reject_constant(_):
+    raise ContractValidationError("Los números deben ser finitos.")
 
 
-def parse_utc(value: object, field_name: str) -> datetime:
-    if not isinstance(value, str):
-        raise ContractValidationError(f"{field_name} debe ser texto")
-    try:
-        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError as error:
-        raise ContractValidationError(f"{field_name} no tiene formato ISO-8601") from error
-    if parsed.tzinfo is None:
-        raise ContractValidationError(f"{field_name} debe incluir zona horaria")
-    return parsed
-
-
-def parse_v1_observation(raw: object, index: int):
-    if not isinstance(raw, dict):
-        raise ContractValidationError(f"observations[{index}] debe ser un objeto")
-
-    try:
-        attempt_id = validate_uuid(raw["attemptId"], "attemptId")
-        topic_id = raw["topicId"]
-        score = raw["score"]
-        duration_ms = raw["durationMs"]
-        occurred_at = parse_utc(raw["occurredAt"], "occurredAt")
-    except KeyError as error:
-        raise ContractValidationError(f"Falta el campo obligatorio: {error.args[0]}") from error
-
-    if not isinstance(topic_id, str) or not 1 <= len(topic_id.strip()) <= 100:
-        raise ContractValidationError("topicId debe tener entre 1 y 100 caracteres")
-    if not isinstance(score, (int, float)) or isinstance(score, bool):
-        raise ContractValidationError("score debe ser numérico")
-    score_value = float(score)
-    if score_value < 0 or score_value > 1:
-        raise ContractValidationError("score debe estar entre 0 y 1")
-    if not isinstance(duration_ms, int) or isinstance(duration_ms, bool):
-        raise ContractValidationError("durationMs debe ser entero")
-    if duration_ms < 0 or duration_ms > 86400000:
-        raise ContractValidationError("durationMs debe estar entre 0 y 86400000")
-
-    return attempt_id, topic_id.strip(), score_value, occurred_at
+def parse_v1_observation(raw, threshold):
+    if not isinstance(raw, dict) or raw.keys() != OBSERVATION_FIELDS:
+        raise ContractValidationError("Campos de observación inválidos.")
+    attempt_id = validate_uuid(raw["attemptId"], "attemptId")
+    topic_id, score, duration = raw["topicId"], raw["score"], raw["durationMs"]
+    if not isinstance(topic_id, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,99}", topic_id):
+        raise ContractValidationError("topicId inválido.")
+    if type(score) not in (int, float) or not 0 <= score <= 1 or not isfinite(score):
+        raise ContractValidationError("score debe estar entre 0 y 1.")
+    if type(duration) is not int or not 0 <= duration <= 86400000:
+        raise ContractValidationError("durationMs inválido.")
+    occurred_at = parse_timestamp(raw["occurredAt"])
+    return Attempt(attempt_id, topic_id, score >= threshold, float(score), 1.0, occurred_at)
 
 
 @learning_blueprint.post("/internal/v1/learning/analyses")
 def analyze_learning_v1():
-    """Contrato interno v1; Spring debe haber autorizado identidad y ámbito."""
-    rejected = validate_service_request()
-    if rejected is not None:
-        return rejected
+    config = current_app.config
+    secret = config["LEARNING_SERVICE_TOKEN"]
+    authorization = request.headers.get("Authorization", "")
+    if not secret or not hmac.compare_digest(("Bearer " + secret).encode(), authorization.encode()):
+        return learning_response(None, {"errorCode": "UNAUTHORIZED"}, 401)
+    if request.mimetype != "application/json":
+        return learning_response(None, {"errorCode": "INVALID_CONTENT_TYPE"}, 415)
 
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return learning_response(None, {"errorCode": "VALIDATION", "message": "Entrada inválida."}, 400)
-
-    request_id = payload.get("requestId")
+    request_id = None
     try:
-        request_id = validate_uuid(request_id, "requestId")
-        validate_uuid(payload["studentId"], "studentId")
-        validate_uuid(payload["subjectId"], "subjectId")
-
-        if payload.get("schemaVersion") != 1:
-            return learning_response(request_id,
-                                     {"errorCode": "UNSUPPORTED_SCHEMA_VERSION"}, 400)
-
-        model_version = payload["modelVersion"]
-        if not isinstance(model_version, str) or not 1 <= len(model_version.strip()) <= 64:
-            raise ContractValidationError("modelVersion debe tener entre 1 y 64 caracteres")
-
-        # El baseline siempre está disponible. Un modelo supervisado solo puede
-        # usarse si fue cargado al iniciar Flask mediante un artefacto JSON.
-        registry = current_app.extensions.get("learning_model_registry")
-        if model_version != "baseline-error-rate-v1" and (
-                registry is None or registry.resolve(model_version) is None):
-            return learning_response(request_id,
-                                     {"errorCode": "MODEL_UNAVAILABLE",
-                                      "message": "La versión del modelo no está disponible."},
-                                     503)
-
-        maximum = payload["maxRecommendations"]
-        if not isinstance(maximum, int) or isinstance(maximum, bool) or not 1 <= maximum <= 10:
-            raise ContractValidationError("maxRecommendations debe estar entre 1 y 10")
-
+        # Flask 3.1 enforces this on stream reads, including chunked requests.
+        maximum = config["LEARNING_MAX_BYTES"]
+        request.max_content_length = maximum + 1
+        raw_body = request.stream.read(maximum + 1)
+        if len(raw_body) > maximum:
+            raise RequestEntityTooLarge()
+        payload = json.loads(raw_body.decode("utf-8"),
+                             object_pairs_hook=distinct_fields, parse_constant=reject_constant)
+        if not isinstance(payload, dict) or payload.keys() != FIELDS:
+            raise ContractValidationError("Campos de solicitud inválidos.")
+        body_id = validate_uuid(payload["requestId"], "requestId")
+        if validate_uuid(request.headers.get("X-Request-Id"), "X-Request-Id") != body_id:
+            raise ContractValidationError("La correlación de la solicitud no coincide.")
+        request_id = body_id
+        student_id = validate_uuid(payload["studentId"], "studentId")
+        subject_id = validate_uuid(payload["subjectId"], "subjectId")
+        if type(payload["schemaVersion"]) is not int or payload["schemaVersion"] != 1:
+            return learning_response(request_id, {"errorCode": "UNSUPPORTED_SCHEMA_VERSION"}, 400)
+        version = payload["modelVersion"]
+        if not isinstance(version, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,63}", version):
+            raise ContractValidationError("modelVersion inválida.")
+        limit = payload["maxRecommendations"]
         observations = payload["observations"]
-        if not isinstance(observations, list) or not 1 <= len(observations) <= 1000:
-            raise ContractValidationError("observations debe contener entre 1 y 1000 elementos")
+        if type(limit) is not int or not 1 <= limit <= 10:
+            raise ContractValidationError("maxRecommendations inválido.")
+        if not isinstance(observations, list) or len(observations) > config["LEARNING_MAX_OBSERVATIONS"]:
+            raise ContractValidationError("Cantidad de observaciones inválida.")
+        threshold = config["LEARNING_SUCCESS_SCORE"]
+        attempts = [parse_v1_observation(raw, threshold) for raw in observations]
+        if len({attempt.activity_id for attempt in attempts}) != len(attempts):
+            raise ContractValidationError("attemptId duplicado.")
+    except RequestEntityTooLarge:
+        return learning_response(request_id, {"errorCode": "REQUEST_TOO_LARGE"}, 413)
+    except (ValueError, OverflowError, RecursionError):
+        return learning_response(request_id, {"errorCode": "VALIDATION"}, 400)
 
-        parsed = [parse_v1_observation(raw, index) for index, raw in enumerate(observations)]
-        attempt_ids = [attempt_id for attempt_id, _, _, _ in parsed]
-        if len(set(attempt_ids)) != len(attempt_ids):
-            raise ContractValidationError("attemptId no puede estar duplicado")
-
-        topic_ids = list(dict.fromkeys(topic for _, topic, _, _ in parsed))
-
-        # Convierte únicamente el modelo mínimo existente a Attempt.
-        from app.ml.contracts import Attempt
-        attempts = []
-        for attempt_id, topic_id, score, occurred_at in parsed:
-            threshold = float(current_app.config.get("LEARNING_SUCCESS_SCORE", "0.70"))
-            attempts.append(Attempt(
-                activity_id=attempt_id,
-                topic_id=topic_id,
-                correct=score >= threshold,
-                score=score,
-                max_score=1.0,
-                occurred_at=occurred_at,
-            ))
-
-    except KeyError as error:
-        return learning_response(request_id if isinstance(request_id, str) else None,
-                                 {"errorCode": "VALIDATION", "field": error.args[0]}, 400)
-    except ContractValidationError as error:
-        return learning_response(request_id if isinstance(request_id, str) else None,
-                                 {"errorCode": "VALIDATION", "message": str(error)}, 400)
-
-    # Resuelve el artefacto ya cargado. No se ejecuta entrenamiento ni lectura
-    # de objetos externos dentro de la solicitud HTTP.
-    selected_model = None
-    if model_version != "baseline-error-rate-v1":
-        selected_model = registry.resolve(model_version)
-
-    result = LearningInferenceService(selected_model).analyze_topics(topic_ids, attempts)
-
-    difficulties = []
-    recommendations = []
-    for risk_topic in result["riskTopics"]:
-        difficulties.append({
-            "topicId": risk_topic["topicId"],
-            "difficultyScore": risk_topic["riskScore"],
-            "observationCount": risk_topic["sampleCount"],
-        })
-
-    for index, recommendation in enumerate(result["recommendations"][:maximum], start=1):
-        if recommendation["topicId"] not in topic_ids:
-            continue
-        recommendations.append({
-            "topicId": recommendation["topicId"],
-            "priority": index,
-            "action": "PRACTICE_TOPIC" if recommendation["action"] == "PRACTICE" else "REVIEW_TOPIC",
-            "reasonCode": "LOW_MASTERY",
-        })
-
-    if result["insufficientEvidence"]:
-        return learning_response(request_id, {
-            "schemaVersion": 1,
-            "studentId": payload["studentId"],
-            "subjectId": payload["subjectId"],
-            "modelVersion": result["modelVersion"],
-            "analyzedAt": datetime.now().astimezone().isoformat(),
-            "insufficientEvidence": True,
-            "difficulties": difficulties,
-            "recommendations": recommendations,
-        }, 422 if not difficulties else 200)
-
-    return learning_response(request_id, {
-        "schemaVersion": 1,
-        "studentId": payload["studentId"],
-        "subjectId": payload["subjectId"],
-        "modelVersion": result["modelVersion"],
-        "analyzedAt": datetime.now().astimezone().isoformat(),
-        "insufficientEvidence": False,
-        "difficulties": difficulties,
-        "recommendations": recommendations,
-    }, 200)
-
-
-@learning_blueprint.post("/internal/v1/learning/analyze")
-def analyze_learning_legacy():
-    """Alias temporal compatible con la implementación previa."""
-    return _analyze_learning_legacy_impl()
-
-
-def _analyze_learning_legacy_impl():
-    rejected = validate_service_request()
-    if rejected is not None:
-        return rejected
-
-    payload = request.get_json(silent=True)
-    if not isinstance(payload, dict):
-        return learning_response(None, {"errorCode": "INVALID_REQUEST"}, 400)
-
+    registry = current_app.extensions.get("learning_model_registry")
+    model = registry.resolve(version) if registry else None
+    if version != BASELINE and model is None:
+        return learning_response(request_id, {"errorCode": "MODEL_UNAVAILABLE"}, 503)
     try:
-        request_id = validate_uuid(payload["requestId"], "requestId")
-        validate_uuid(payload["userId"], "userId")
-        validate_uuid(payload["subjectId"], "subjectId")
-        if "attempts" not in payload:
-            raise ContractValidationError("Falta el campo obligatorio: attempts")
-        attempts = parse_attempts(payload["attempts"])
+        minimum = config["LEARNING_MIN_TOPIC_OBSERVATIONS"]
+        topics = LearningInferenceService(model, minimum).evidence(attempts)
+    except (ValueError, RuntimeError, ArithmeticError):
+        return learning_response(request_id, {"errorCode": "ANALYSIS_UNAVAILABLE"}, 503)
 
-        requested_topics = payload.get("topicIds")
-        if requested_topics is None:
-            topic_ids = list(dict.fromkeys(attempt.topic_id for attempt in attempts))
-        else:
-            if not isinstance(requested_topics, list) or not requested_topics:
-                raise ContractValidationError("topicIds debe ser una lista no vacía")
-            if len(requested_topics) > 100:
-                raise ContractValidationError("topicIds supera el límite de 100 temas")
-            topic_ids = list(dict.fromkeys(topic_id.strip() for topic_id in requested_topics
-                                           if isinstance(topic_id, str) and topic_id.strip()))
-            if len(topic_ids) != len(requested_topics):
-                raise ContractValidationError("topicIds contiene un identificador inválido")
-    except KeyError as error:
-        return learning_response(None,
-                                 {"errorCode": "INVALID_REQUEST", "field": error.args[0]}, 400)
-    except ContractValidationError as error:
-        return learning_response(payload.get("requestId") if isinstance(payload.get("requestId"), str) else None,
-                                 {"errorCode": "INVALID_REQUEST", "reason": str(error)}, 400)
-
-    result = LearningInferenceService().analyze_topics(topic_ids, attempts)
-    return learning_response(request_id, result, 200)
+    actions = {"PRACTICE_TOPIC": 0, "REVIEW_TOPIC": 1, "COLLECT_EVIDENCE": 2, "MAINTAIN_LEVEL": 3}
+    ordered = sorted(topics, key=lambda topic: (actions[topic["action"]],
+                     -(topic["difficultyScore"] or 0), topic["topicId"]))
+    recommendations = [
+        {"topicId": topic["topicId"], "priority": index, "action": topic["action"],
+         "reasonCode": topic["status"], "explanation": topic["explanation"],
+         "observationCount": topic["observationCount"]}
+        for index, topic in enumerate(ordered[:limit], start=1)
+    ]
+    difficulties = [{k: v for k, v in topic.items() if k != "action"} for topic in topics]
+    return learning_response(request_id, {
+        "schemaVersion": 1, "studentId": student_id, "subjectId": subject_id,
+        "modelVersion": version, "analyzedAt": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
+        "minimumObservations": minimum, "successThreshold": threshold,
+        "insufficientEvidence": all(topic["status"] == "INSUFFICIENT_EVIDENCE" for topic in topics),
+        "difficulties": difficulties, "recommendations": recommendations,
+    }, 200 if topics else 422)

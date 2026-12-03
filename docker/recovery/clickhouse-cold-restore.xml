@@ -1,0 +1,10 @@
+<clickhouse>
+  <!-- Conserva los logs restaurados y limita las fusiones grandes durante el ensayo. -->
+  <merges_mutations_memory_usage_soft_limit>134217728</merges_mutations_memory_usage_soft_limit>
+  <merge_tree>
+    <max_bytes_to_merge_at_min_space_in_pool>1048576</max_bytes_to_merge_at_min_space_in_pool>
+    <max_bytes_to_merge_at_max_space_in_pool>8388608</max_bytes_to_merge_at_max_space_in_pool>
+    <max_parts_to_merge_at_once>4</max_parts_to_merge_at_once>
+    <merge_max_block_size_bytes>1048576</merge_max_block_size_bytes>
+  </merge_tree>
+</clickhouse>

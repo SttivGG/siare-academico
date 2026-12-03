@@ -17,7 +17,7 @@ def train_logistic_risk(rows: list[dict]) -> LogisticRiskModel:
     if len(rows) < 10:
         raise ValueError("El entrenamiento requiere al menos 10 muestras")
 
-    labels = [int(row["label"]) for row in rows]
+    labels = [row["label"] for row in rows]
     if set(labels) != {0, 1}:
         raise ValueError("El entrenamiento debe contener ambas clases")
 

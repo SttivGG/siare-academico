@@ -31,11 +31,16 @@ class ModelRegistry:
             raise FileNotFoundError("No hay ruta de artefacto configurada")
 
         path = Path(self.artifact_path)
+        if path.suffix != ".json":
+            raise ValueError("Se requiere un artefacto JSON")
         if not path.is_file():
             raise FileNotFoundError(f"No existe el artefacto: {path.name}")
 
         with path.open("r", encoding="utf-8") as artifact:
-            parameters = json.load(artifact)
+            raw = artifact.read(65537)
+        if len(raw) > 65536:
+            raise ValueError("Artefacto demasiado grande")
+        parameters = json.loads(raw)
 
         model = LogisticRiskModel.from_parameters(parameters)
         self._models[model.model_version] = model

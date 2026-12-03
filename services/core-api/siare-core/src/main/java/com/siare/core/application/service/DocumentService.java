@@ -13,7 +13,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Supplier;
 
 public final class DocumentService implements UploadDocumentUseCase, ListDocumentsUseCase, GetDocumentUseCase,
-        DownloadDocumentUseCase, ProcessDocumentUseCase {
+        DownloadDocumentUseCase, ProcessDocumentUseCase, ManageDocumentAiUseCase {
     private final SubjectUseCase subjects;
     private final DocumentRepository documents;
     private final DocumentStorage storage;
@@ -32,7 +32,12 @@ public final class DocumentService implements UploadDocumentUseCase, ListDocumen
         if (subjects.get(owner, subject).archived()) throw new DocumentException(409, "SUBJECT_ARCHIVED", "La materia está archivada. Puedes consultar sus documentos, pero no cargar ni procesar archivos.");
     }
     @Override public DocumentMetadata upload(UUID owner, UUID subject, String filename, String declaredMime, long size, Supplier<InputStream> source) {
+        return upload(owner, subject, filename, declaredMime, size, source, null);
+    }
+    @Override public DocumentMetadata upload(UUID owner, UUID subject, String filename, String declaredMime, long size,
+            Supplier<InputStream> source, String aiNoticeVersion) {
         writable(owner, subject);
+        var permission = aiNoticeVersion == null ? null : DocumentAiPermission.grant(owner, aiNoticeVersion, clock.instant());
         filename = DocumentRules.filename(filename);
         DocumentRules.size(size, maximum);
         var type = DocumentType.fromFilename(filename);
@@ -57,7 +62,10 @@ public final class DocumentService implements UploadDocumentUseCase, ListDocumen
             try (var input = Files.newInputStream(snapshot)) { gridId = storage.store(input, filename, type.contentType()); }
             var metadata = new DocumentMetadata(UUID.randomUUID(), subject, owner, gridId, filename, type.contentType(),
                     actual, HexFormat.of().formatHex(digest.digest()), DocumentStatus.UPLOADED, clock.instant(), null, null, null, null);
-            try { documents.insert(metadata); }
+            try {
+                if (permission == null) documents.insert(metadata);
+                else documents.insert(metadata, permission);
+            }
             catch (RuntimeException error) {
                 try { storage.delete(gridId); } catch (RuntimeException compensation) { error.addSuppressed(compensation); }
                 throw error;
@@ -68,6 +76,15 @@ public final class DocumentService implements UploadDocumentUseCase, ListDocumen
     }
     @Override public List<DocumentMetadata> list(UUID owner, UUID subject) {
         subjects.get(owner, subject); return documents.list(owner, subject);
+    }
+    @Override public Map<UUID, DocumentAiPermission> permissions(UUID owner, Collection<UUID> ids) {
+        return documents.permissions(owner, ids);
+    }
+    @Override public DocumentAiPermission setPermission(UUID owner, UUID id, boolean granted, String version) {
+        var document = get(owner, id);
+        if (granted) writable(owner, document.subjectId());
+        var now = clock.instant();
+        return documents.setPermission(owner, id, granted ? DocumentAiPermission.grant(owner, version, now) : null, now);
     }
     @Override public DocumentMetadata get(UUID owner, UUID id) {
         var document = documents.find(id).orElseThrow(() -> new DocumentException(404, "NOT_FOUND", "Documento no encontrado."));

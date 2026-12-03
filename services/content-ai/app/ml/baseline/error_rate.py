@@ -10,13 +10,13 @@ from app.ml.contracts import Attempt
 MINIMUM_BASELINE_SAMPLES = 5
 
 
-def error_rate_risk(attempts: list[Attempt]) -> dict:
+def error_rate_risk(attempts: list[Attempt], minimum: int = MINIMUM_BASELINE_SAMPLES) -> dict:
     """Calcula riesgo por tasa de errores o declara evidencia insuficiente."""
-    if len(attempts) < MINIMUM_BASELINE_SAMPLES:
+    if len(attempts) < minimum:
         return {
             "riskScore": None,
             "insufficientEvidence": True,
-            "reason": "Se requieren al menos cinco intentos",
+            "reason": f"Se requieren al menos {minimum} intentos",
             "sampleCount": len(attempts),
         }
 

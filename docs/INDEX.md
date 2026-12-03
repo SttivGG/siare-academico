@@ -1,16 +1,14 @@
 # Índice documental de SIARE Académico
 
-Corte H6-7C, 21/11/2026. Este índice añade contexto sin modificar los documentos
-académicos o técnicos de main. Para instalar, partir de [README](../README.md)
-y los controles oficiales de `scripts/`; para contratos ejecutables, contrastar
-[OpenAPI](openapi.json) y código. La entrega H6 tiene sus [notas](release/H6_RELEASE_NOTES.md),
-[validación](release/H6_RELEASE_CHECKLIST.md) y [reversión](release/H6_INTEGRATION_PLAN.md).
+Consulta el [README](../README.md) para instalar y la [guía de operación](OPERACION_SIARE.md)
+para arquitectura, configuración, pruebas, seguridad y recuperación. El [OpenAPI](openapi.json)
+describe la API pública. La [generación autónoma](H7_GENERACION_AUTONOMA.md) documenta
+el permiso por documento, la numeración, la publicación y los permisos por rol.
 
-Los informes marcados históricos prueban lo observado en su corte; no acreditan
-la salud actual ni sustituyen procedimientos vigentes. El plan 2026-2 y la tabla
-inicial de contratos contienen pendientes anteriores a H3/H4; su actualización
-se propone por separado a sus responsables. La documentación H5 no integrada
-permanece en sus worktrees/ramas y no constituye una función entregada por H6.
+Los cortes anteriores conservan la autoría y los resultados de su fecha.
+Para progreso y aprendizaje usa las guías de [H7-C](H7_C_INTEGRACION_PROGRESO_ANALITICA_20261130.md)
+y [H7-D](H7_D_APRENDIZAJE_ADAPTATIVO.md). Los [contratos H5](contracts/h5/README.md)
+conservan el intercambio interno y los ejemplos editoriales históricos.
 
 ## Documentación conservada
 

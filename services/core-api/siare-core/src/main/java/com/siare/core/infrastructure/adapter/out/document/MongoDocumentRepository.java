@@ -25,10 +25,43 @@ public final class MongoDocumentRepository implements DocumentRepository {
         fragments.createIndex(Indexes.ascending("documentId", "operationId", "index"), new IndexOptions().unique(true));
     }
     @Override public void insert(DocumentMetadata m) {
-        metadata.insertOne(new Document("_id", m.documentId().toString()).append("documentId", m.documentId().toString())
+        insert(m, null);
+    }
+    @Override public void insert(DocumentMetadata m, DocumentAiPermission permission) {
+        var row = new Document("_id", m.documentId().toString()).append("documentId", m.documentId().toString())
                 .append("subjectId", m.subjectId().toString()).append("ownerId", m.ownerId().toString()).append("gridfsId", m.gridfsId())
                 .append("originalFilename", m.originalFilename()).append("contentType", m.contentType()).append("sizeBytes", m.sizeBytes())
-                .append("checksum", m.checksum()).append("status", m.status().name()).append("createdAt", Date.from(m.createdAt())));
+                .append("checksum", m.checksum()).append("status", m.status().name()).append("createdAt", Date.from(m.createdAt()));
+        if (permission != null) row.append("aiPermission", permissionDocument(permission));
+        metadata.insertOne(row);
+    }
+    @Override public Map<UUID, DocumentAiPermission> permissions(UUID owner, Collection<UUID> ids) {
+        if (ids.isEmpty()) return Map.of();
+        var result = new HashMap<UUID, DocumentAiPermission>();
+        metadata.find(and(eq("ownerId", owner.toString()), in("_id", ids.stream().map(UUID::toString).toList()),
+                exists("aiPermission"))).projection(Projections.include("aiPermission"))
+                .forEach(row -> result.put(uuid(row, "_id"), permission(row)));
+        return result;
+    }
+    @Override public DocumentAiPermission setPermission(UUID owner, UUID id, DocumentAiPermission grant, Instant now) {
+        var owned = and(eq("_id", id.toString()), eq("ownerId", owner.toString()));
+        var active = and(eq("aiPermission.userId", owner.toString()), eq("aiPermission.noticeVersion", DocumentAiPermission.NOTICE_VERSION),
+                eq("aiPermission.scope", DocumentAiPermission.SCOPE), eq("aiPermission.revokedAt", null));
+        var filter = grant == null ? and(owned, exists("aiPermission"), eq("aiPermission.revokedAt", null)) : and(owned, nor(active));
+        var change = grant == null ? set("aiPermission.revokedAt", Date.from(now)) : set("aiPermission", permissionDocument(grant));
+        var row = metadata.findOneAndUpdate(filter, change, new FindOneAndUpdateOptions().returnDocument(ReturnDocument.AFTER));
+        if (row == null) row = metadata.find(owned).first();
+        if (row == null) throw new DocumentException(404, "NOT_FOUND", "Documento no encontrado.");
+        return permission(row);
+    }
+    private static Document permissionDocument(DocumentAiPermission permission) {
+        return new Document("userId", permission.userId().toString()).append("noticeVersion", permission.noticeVersion())
+                .append("scope", permission.scope()).append("grantedAt", Date.from(permission.grantedAt()));
+    }
+    private static DocumentAiPermission permission(Document row) {
+        var value = row.get("aiPermission", Document.class);
+        return value == null ? null : new DocumentAiPermission(uuid(value, "userId"), value.getString("noticeVersion"),
+                value.getString("scope"), instant(value, "grantedAt"), instant(value, "revokedAt"));
     }
     private static UUID uuid(Document d, String key) { return d.getString(key) == null ? null : UUID.fromString(d.getString(key)); }
     private static Instant instant(Document d, String key) { return d.getDate(key) == null ? null : d.getDate(key).toInstant(); }

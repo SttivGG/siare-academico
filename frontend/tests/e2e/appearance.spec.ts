@@ -1,3 +1,4 @@
+import { fixtureActivity, openNotebookTool, startNotebookAttempt } from './notebook';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -10,7 +11,8 @@ async function setup(page:Page,origin:string){
   const headers={Origin:origin,'X-SIARE-CSRF':'1'};
   const credentials={name:'Estudiante de prueba H6',email:`appearance-${randomUUID()}@example.test`,password:`Apariencia de prueba ${randomUUID()}`};
   expect((await page.request.post('/api/bff/auth/register',{headers,data:credentials})).status()).toBe(201);
-  expect((await page.request.post('/api/bff/auth/login',{headers,data:credentials})).status()).toBe(200);
+  const { email, password } = credentials;
+  expect((await page.request.post('/api/bff/auth/login',{headers,data:{email,password}})).status()).toBe(200);
   const response=await page.request.post('/api/bff/subjects',{headers,data:{name:'Cuaderno de apariencia',description:'Contenido sintético de verificación.'}});
   expect(response.status()).toBe(201);return (await response.json()).id as string;
 }
@@ -109,7 +111,7 @@ test('appearance: gallery, live tokens, reload, tab synchronization, system and 
 });
 
 for(const denied of [false,true])test(`ST-09/10: bottom account logout ${denied?'reports denied recovery purge':'purges the encrypted recovery copy'}`,async({page,baseURL})=>{
-  const id=await setup(page,baseURL!);await page.goto(`/materias/${id}`);await page.getByRole('button',{name:'Preparar banco',exact:true}).click();await page.getByLabel('Editar banco JSON').fill('{"privado":"borrador de prueba"}');
+  const id=await setup(page,baseURL!);await page.goto(`/materias/${id}`);await startNotebookAttempt(page, id, baseURL!);
   await page.getByRole('button',{name:'Habilitar recuperación local',exact:true}).click();await page.getByLabel('Frase local de recuperación').fill('Frase local de pruebas de apariencia');await page.getByLabel('Autorizo una copia local cifrada').check();await page.getByRole('button',{name:'Habilitar copia cifrada',exact:true}).click();
   await page.getByRole('button',{name:'Guardar copia ahora',exact:true}).click();await expect(page.locator('.academic-recovery > p')).toContainText('Copia cifrada guardada');
   if(denied)await page.evaluate(()=>{Object.defineProperty(indexedDB,'open',{configurable:true,value:()=>{throw new DOMException('test denied','SecurityError');}});});
@@ -120,20 +122,20 @@ for(const denied of [false,true])test(`ST-09/10: bottom account logout ${denied?
   if(!denied){const count=await page.evaluate(()=>new Promise<number>(resolve=>{const request=indexedDB.open('siare-academic-recovery',1);request.onsuccess=()=>{const db=request.result,query=db.transaction('copies').objectStore('copies').count();query.onsuccess=()=>{db.close();resolve(query.result);};};}));expect(count).toBe(0);}
 });
 
-test('appearance: bank DOM and review survive rail and cross-tab appearance updates',async({page,context,baseURL})=>{
+test('appearance: the generation form survives rail and cross-tab appearance updates',async({page,context,baseURL})=>{
   const id=await setup(page,baseURL!);await page.setViewportSize({width:1440,height:900});await page.goto(`/materias/${id}`);
-  await page.getByRole('button',{name:'Preparar banco',exact:true}).click();
-  const editor=page.getByLabel('Editar banco JSON');await editor.fill('{"borrador":"continúa en el cuaderno"}');
+  await openNotebookTool(page, 'practice');
+  const editor=page.getByLabel('Nombre de la actividad');await editor.fill('Práctica que continúa en el cuaderno');
   const node=await editor.elementHandle();
-  await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
+  await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await expect(editor).toHaveValue('Práctica que continúa en el cuaderno');
   await page.getByRole('button',{name:'Contraer navegación',exact:true}).click();
   const settings=await context.newPage();await settings.goto('/configuracion/apariencia');await settings.getByRole('radio',{name:'Sala de lectura contemporánea',exact:true}).check();await range(settings,'Desenfoque','0');await range(settings,'Transparencia del cristal','25');
   await expect(page.locator('html')).toHaveAttribute('data-background','reading');
-  expect(await node!.evaluate(el=>el.isConnected)).toBe(true);await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
+  expect(await node!.evaluate(el=>el.isConnected)).toBe(true);await expect(editor).toHaveValue('Práctica que continúa en el cuaderno');
   await account(page);await page.getByRole('link',{name:'Apariencia',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'Salir del cuaderno',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Seguir trabajando',exact:true}).click();
-  await expect(editor).toHaveValue('{"borrador":"continúa en el cuaderno"}');
+  await expect(editor).toHaveValue('Práctica que continúa en el cuaderno');
   await page.screenshot({path:`${output}/cuaderno-background.jpg`,quality:82});await settings.close();
 });
 
@@ -167,11 +169,12 @@ test('ST-03/04/05: real Quiz and Crossword components retain nodes and answers w
   const question={id:'q1',prompt:'Pregunta revisada',options:[{id:'a',text:'Primera opción'},{id:'b',text:'Segunda opción'}],correctOptionId:'a',explanation:'Banco de prueba.',topic:'Repaso'};
   const bank={validated:true,questions:[question,{...question,id:'q2',prompt:'Otra pregunta revisada'}],words:[{id:'w1',answer:'SOL',clue:'Estrella.',topic:'Repaso'},{id:'w2',answer:'LUNA',clue:'Satélite.',topic:'Repaso'}]};
   const ids:string[]=[];
-  for(const type of ['QUIZ','CROSSWORD']){const response=await page.request.post(`/api/bff/subjects/${subject}/activities`,{headers,data:{type,topic:'Repaso',count:2,gridSize:15,bank}});expect(response.status()).toBe(201);ids.push((await response.json()).activityId);}
+  for (const type of ['QUIZ','CROSSWORD']) ids.push((await fixtureActivity(page.request, subject, headers, { type, topic:'Repaso', count:2, gridSize:15, bank })).activityId);
   await page.goto(`/materias/${subject}`);
+  await openNotebookTool(page, 'catalog');
   async function open(id:string){const picker=page.locator('.catalog-picker');if(await picker.getAttribute('open')===null)await picker.locator('summary').click();await page.locator(`[data-activity-id="${id}"]`).click();}
   await open(ids[0]);await page.getByRole('radio',{name:'Primera opción',exact:true}).check();
-  const quizNode=await page.locator('.activity-player').elementHandle();
+  const quizNode=await page.locator('[data-study-player]').elementHandle();
   const settings=await context.newPage();await settings.goto('/configuracion/apariencia');
   await settings.getByRole('radio',{name:'Biblioteca moderna',exact:true}).check();await range(settings,'Transparencia del cristal','20');
   await expect(page.locator('html')).toHaveAttribute('data-background','library');await expect(page.getByRole('radio',{name:'Primera opción',exact:true})).toBeChecked();
@@ -180,11 +183,11 @@ test('ST-03/04/05: real Quiz and Crossword components retain nodes and answers w
   await page.setViewportSize({width:1440,height:900});
   await page.getByRole('button',{name:'Expandir navegación',exact:true}).click();await page.getByRole('button',{name:'Siguiente',exact:true}).click();
   await page.setViewportSize(originalViewport);expect(await quizNode!.evaluate(el=>el.isConnected)).toBe(true);
-  await open(ids[1]);const first=page.locator('.crossword-cell input').first();await first.fill('S');const cell=await first.elementHandle();
+  await open(ids[1]);const first=page.locator('[data-crossword-cell] input').first();await first.fill('S');const cell=await first.elementHandle();
   await settings.getByRole('radio',{name:'Aprendizaje colaborativo',exact:true}).check();await range(settings,'Desenfoque','24');await settings.getByRole('combobox',{name:'Tema',exact:true}).selectOption('dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme','dark');expect(await cell!.evaluate(el=>el.isConnected)).toBe(true);await expect(first).toHaveValue('S');
   await page.screenshot({path:`${output}/crossword-background-dark.jpg`,quality:82});
-  await open(ids[0]);await expect(page.getByText('Pregunta 2 de 2',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Anterior',exact:true}).click();await expect(page.getByRole('radio',{name:'Primera opción',exact:true})).toBeChecked();
+  await open(ids[0]);await expect(page.getByText('Pregunta 02 / 2',{exact:false})).toBeVisible();await page.getByRole('button',{name:'Anterior',exact:true}).click();await expect(page.getByRole('radio',{name:'Primera opción',exact:true})).toBeChecked();
   await settings.close();
 });
 

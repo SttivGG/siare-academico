@@ -6,7 +6,9 @@ No incluye nombres, correos, contraseñas, documentos ni claves.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from math import isfinite
+import re
 from typing import Mapping, Sequence
 import uuid
 
@@ -44,8 +46,8 @@ def validate_uuid(value: object, field_name: str) -> str:
 
 def parse_timestamp(value: object) -> datetime:
     """Convierte una fecha ISO-8601 UTC o con zona horaria a datetime consciente."""
-    if not isinstance(value, str):
-        raise ContractValidationError("occurredAt debe ser texto")
+    if not isinstance(value, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])", value):
+        raise ContractValidationError("occurredAt debe ser una fecha ISO-8601 con zona horaria")
 
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
@@ -54,7 +56,7 @@ def parse_timestamp(value: object) -> datetime:
 
     if parsed.tzinfo is None:
         raise ContractValidationError("occurredAt debe incluir zona horaria")
-    return parsed
+    return parsed.astimezone(UTC)
 
 
 def parse_attempt(raw: Mapping[str, object]) -> Attempt:
@@ -81,9 +83,9 @@ def parse_attempt(raw: Mapping[str, object]) -> Attempt:
     numeric_score = float(score)
     numeric_max_score = float(max_score)
 
-    if numeric_score < 0:
+    if not isfinite(numeric_score) or numeric_score < 0:
         raise ContractValidationError("score no puede ser negativo")
-    if numeric_max_score <= 0:
+    if not isfinite(numeric_max_score) or numeric_max_score <= 0:
         raise ContractValidationError("maxScore debe ser mayor que cero")
     if numeric_score > numeric_max_score:
         raise ContractValidationError("score no puede superar maxScore")

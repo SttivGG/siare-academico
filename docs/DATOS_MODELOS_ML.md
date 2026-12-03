@@ -1,5 +1,8 @@
 # SIARE Académico | Datos reales y selección de modelos
 
+Para la selección de modelo en la instalación habitual y la evaluación de datos
+disponibles, consulta el [registro operacional H7-D](H7_D_APRENDIZAJE_ADAPTATIVO.md).
+
 **Estado:** guía aprobada para planeación y preparación técnica
 **Fecha:** 24 de noviembre de 2026
 **Modelo activo actual:** `baseline-error-rate-v1`

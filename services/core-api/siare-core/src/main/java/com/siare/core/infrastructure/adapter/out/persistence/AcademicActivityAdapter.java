@@ -20,7 +20,7 @@ public class AcademicActivityAdapter implements ActivityRepository {
     @Override public void insert(SavedActivity saved) {
         var entity=new AcademicActivityEntity(); entity.id=saved.activityId().toString(); entity.subjectId=saved.subjectId().toString();
         entity.documentId=saved.documentId()==null?null:saved.documentId().toString(); entity.family=saved.content().family().name();
-        entity.topic=saved.topic(); entity.status=saved.status(); entity.createdAt=saved.createdAt();
+        entity.topic=saved.topic(); entity.displayTitle=saved.displayTitle(); entity.status=saved.status(); entity.createdAt=saved.createdAt();
         entity.publicContent=json.writeValueAsString(ActivityViews.content(saved.content()));
         // Restricted server snapshot holds the immutable evaluation key and evidence. Never expose this entity.
         entity.protectedSnapshot=json.writeValueAsString(saved.content()); jpa.saveAndFlush(entity);
@@ -29,7 +29,7 @@ public class AcademicActivityAdapter implements ActivityRepository {
     private SavedActivity domain(AcademicActivityEntity entity) {
         var type=factories.forFamily(ActivityFamily.valueOf(entity.family)).activityClass();
         Activity content=json.readValue(entity.protectedSnapshot,type);
-        return new SavedActivity(UUID.fromString(entity.id),UUID.fromString(entity.subjectId),entity.documentId==null?null:UUID.fromString(entity.documentId),entity.topic,entity.createdAt,entity.status,content);
+        return new SavedActivity(UUID.fromString(entity.id),UUID.fromString(entity.subjectId),entity.documentId==null?null:UUID.fromString(entity.documentId),entity.topic,entity.createdAt,entity.status,content,entity.displayTitle);
     }
     @Override public List<SavedActivity> list(UUID subject,UUID after,int limit) { return jpa.page(subject.toString(),after==null?null:after.toString(),PageRequest.of(0,limit)).stream().map(this::domain).toList(); }
     @Override public Optional<StoredAttempt> findAttempt(UUID activity,UUID student,UUID key) {

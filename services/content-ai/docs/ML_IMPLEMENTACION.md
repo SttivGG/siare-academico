@@ -1,5 +1,8 @@
 # Implementación de aprendizaje adaptativo
 
+Registro de la implementación original en la PR #19. La configuración y
+validación de la integración con Sorvo están en el [cierre H7-D](../../../docs/H7_D_APRENDIZAJE_ADAPTATIVO.md).
+
 ## Estado
 
 - El baseline actual basado en tasa de errores es funcional y reproducible.

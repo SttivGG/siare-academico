@@ -14,7 +14,7 @@ ejecuta ninguna mutación Docker.
 
 Se inspeccionan las rutas de main y H6: raíz, frontend, servicios, scripts,
 Docker, configuraciones, recursos, tests, fixtures, contratos y documentos.
-El [inventario CSV](H6_FILE_AUDIT.csv) registra cada archivo canónico de la unión
+El [inventario CSV](https://github.com/SttivGG/siare-academico/blob/8cf658df41526b076f02ca64b693a8faf80c2ca0/docs/release/H6_FILE_AUDIT.csv) registra cada archivo canónico de la unión
 main/H6 y grupos de archivos locales de todos los worktrees registrados.
 SHA-256 corresponde a los bytes canónicos del objeto Git indicado. En filas
 `@local/`, corresponde al manifiesto ordenado de rutas, tamaños y hashes físicos;
@@ -63,7 +63,7 @@ los candidatos D y los documentos de main que requieren revisión de sus respons
 ## Duplicados y frontend
 
 Se encontraron 111 grupos exactos que afectan 250 rutas, detallados en
-[duplicados exactos](H6_EXACT_DUPLICATES.csv). Las copias de ejemplos H3 y
+[duplicados exactos](https://github.com/SttivGG/siare-academico/blob/8cf658df41526b076f02ca64b693a8faf80c2ca0/docs/release/H6_EXACT_DUPLICATES.csv). Las copias de ejemplos H3 y
 fixtures, archivos vacíos de paquetes y licencias necesarias permanecen.
 Se excluyen copias históricas de fuente/licencia del prototipo, conservando
 los recursos públicos consumidos. La similitud visual no se usa para borrar
@@ -71,7 +71,7 @@ fotografías, miniaturas o logos de bytes diferentes.
 
 Se calcularon también huellas visuales dHash de 1936 imágenes: 1270 parejas
 orientativas con SHA-256 distinto, documentadas en
-[similitud visual](H6_VISUAL_SIMILARITY.csv). No se interpretan como identidad
+[similitud visual](https://github.com/SttivGG/siare-academico/blob/8cf658df41526b076f02ca64b693a8faf80c2ca0/docs/release/H6_VISUAL_SIMILARITY.csv). No se interpretan como identidad
 ni se retiran automáticamente recursos por su parecido.
 
 El árbol frontend inicial es `d7c0ff7905bbacb98c82664ca0568bb5afafc8e0` y

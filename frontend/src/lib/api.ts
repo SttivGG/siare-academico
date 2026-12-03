@@ -4,7 +4,8 @@ export type Student = { id: string; name: string; email: string };
 export type Subject = { id: string; name: string; description: string | null; archived: boolean; createdAt: string; updatedAt: string };
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public fields: Record<string, string> = {}) { super(message); }
+  constructor(public status: number, message: string, public fields: Record<string, string> = {},
+    public code?: string, public retryAfter?: number) { super(message); }
 }
 
 export async function api<T>(path: string, method = "GET", body?: unknown): Promise<T> {
@@ -20,7 +21,8 @@ export async function api<T>(path: string, method = "GET", body?: unknown): Prom
   const data = await response.json();
   if (!response.ok) {
     if (response.status === 401 && !path.startsWith("auth/")) { window.dispatchEvent(new Event('siare-session-expired')); window.location.assign("/login?sesion=expirada"); }
-    throw new ApiError(response.status, data.message ?? "No se pudo completar la solicitud.", data.fields ?? {});
+    throw new ApiError(response.status, data.message ?? "No se pudo completar la solicitud.", data.fields ?? {},
+      data.code, Number(response.headers.get("Retry-After")) || undefined);
   }
   return data;
 }

@@ -1,6 +1,6 @@
 import { crosswordAnswers, freezeSubmission, type Activity, type ActivityType, type Bank, type DocumentSource, type Evaluation, type Submission } from './activities.ts';
 
-export type Tool = 'catalog' | 'bank' | 'attempt' | 'reading';
+export type Tool = 'catalog' | 'attempt' | 'reading' | 'generate';
 export type Panel = 'sources' | 'learning' | 'study';
 export const INITIAL_BANK = JSON.stringify({ validated: false, questions: [], words: [] }, null, 2);
 export type BankDraft = { raw: string; topic: string; type: ActivityType; count: number; gridSize: number; bank: Bank | null; reviewed: boolean; sourceFingerprint: string | null; dirty: boolean; publishing: boolean };
@@ -8,7 +8,7 @@ export type Attempt = { answers: Record<string, string>; cells: Record<string, s
 export type AcademicState = { source: DocumentSource | null; panel: Panel; tool: Tool; drafts: Record<string, BankDraft>; activities: Record<string, Activity>; attempts: Record<string, Attempt>; selectedActivity: string | null; revision: number; editedAt: number };
 export const newDraft = (): BankDraft => ({ raw: INITIAL_BANK, topic: '', type: 'QUIZ', count: 1, gridSize: 15, bank: null, reviewed: false, sourceFingerprint: null, dirty: false, publishing: false });
 export const newAttempt = (): Attempt => ({ answers: {}, cells: {}, index: 0, direction: 'ACROSS', startedAt: Date.now(), frozen: null, status: 'editing', result: null, error: '' });
-export const newAcademicState = (): AcademicState => ({ source: null, panel: 'learning', tool: 'catalog', drafts: { external: newDraft() }, activities: {}, attempts: {}, selectedActivity: null, revision: 0, editedAt: Date.now() });
+export const newAcademicState = (): AcademicState => ({ source: null, panel: 'learning', tool: 'reading', drafts: { external: newDraft() }, activities: {}, attempts: {}, selectedActivity: null, revision: 0, editedAt: Date.now() });
 export const sourceKey = (source: DocumentSource | null) => source?.documentId ?? 'external';
 export function hasWork(state: AcademicState) {
   return Object.values(state.drafts).some(d => d.dirty) || Object.values(state.attempts).some(a => a.status !== 'received' && (!!a.frozen || Object.keys(a.answers).length > 0 || Object.values(a.cells).some(Boolean)));
