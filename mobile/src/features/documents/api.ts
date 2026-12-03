@@ -3,8 +3,10 @@
 import { Platform } from 'react-native';
 import type { DocumentPickerAsset } from 'expo-document-picker';
 
-import { api, type Document, type DocumentText } from '@/lib/api';
+import { api, type AiPermission, type Document, type DocumentText } from '@/lib/api';
 import { mimeFor } from '@/lib/documents';
+
+export const AI_NOTICE_VERSION = 'gemini-study-v1';
 
 const subjectPath = (id: string) => `subjects/${encodeURIComponent(id)}/documents`;
 const documentPath = (id: string) => `documents/${encodeURIComponent(id)}`;
@@ -20,7 +22,13 @@ export const documentsApi = {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
 
-  upload: async (subjectId: string, asset: DocumentPickerAsset) => {
+  updateAiPermission: (documentId: string, authorized: boolean) =>
+    api.request<AiPermission>(`${documentPath(documentId)}/ai-permission`, {
+      method: 'PUT',
+      body: authorized ? { authorized: true, noticeVersion: AI_NOTICE_VERSION } : { authorized: false },
+    }),
+
+  upload: async (subjectId: string, asset: DocumentPickerAsset, authorizeAi = false) => {
     const form = new FormData();
     let filePayload: unknown = (asset as { file?: File }).file;
 
@@ -47,6 +55,9 @@ export const documentsApi = {
     }
 
     form.append('file', filePayload as Blob);
+    if (authorizeAi) {
+      form.append('aiNoticeVersion', AI_NOTICE_VERSION);
+    }
 
     // Uploads travel through a public HTTPS tunnel on device; the default
     // 10s deadline is too short for a multipart body on mobile networks.

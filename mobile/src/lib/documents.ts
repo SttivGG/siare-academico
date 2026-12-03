@@ -27,6 +27,10 @@ const DOCUMENT_ERROR_MESSAGES: Record<string, string> = {
   EMPTY_FILE: 'El archivo está vacío. Selecciona otro documento.',
   UNSAFE_FILENAME: 'Usa un nombre de archivo simple, sin rutas ni caracteres especiales y de hasta 180 caracteres.',
   MIME_MISMATCH: 'El contenido y la extensión del archivo no coinciden. Vuelve a exportarlo desde la aplicación de origen.',
+  NO_EXTRACTABLE_TEXT: 'No se encontró texto reconocible, incluso después del reconocimiento de las páginas escaneadas.',
+  PROCESSOR_UNAVAILABLE: 'El procesador no está disponible. El original se conserva; puedes reintentar.',
+  EXTRACTION_TIMEOUT: 'Se agotó el tiempo de extracción. Prueba con un documento más pequeño.',
+  OCR_UNAVAILABLE: 'El reconocimiento de imágenes no está disponible. Puedes reintentar más tarde.',
 };
 
 export function documentErrorMessage(code: string | null): string | null {
