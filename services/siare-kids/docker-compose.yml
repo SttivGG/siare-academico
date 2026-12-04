@@ -1,0 +1,26 @@
+services:
+  app:
+    build: .
+    ports:
+      - '127.0.0.1:4173:4173'
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en el archivo .env}
+      MONGODB_URI: mongodb://mongo:27017/taskup
+      HOST: 0.0.0.0
+      PORT: '4173'
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+  mongo:
+    image: mongo:8.0
+    volumes:
+      - taskup_data:/data/db
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand({ping:1}).ok']
+      interval: 5s
+      timeout: 4s
+      retries: 20
+    restart: unless-stopped
+volumes:
+  taskup_data:

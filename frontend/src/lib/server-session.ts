@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -11,7 +12,7 @@ export async function sessionToken() {
   return (await cookies()).get(sessionName())?.value;
 }
 
-export async function requireStudent(): Promise<{ id: string; name: string; email: string }> {
+export const requireStudent = cache(async (): Promise<{ id: string; name: string; email: string }> => {
   const token = await sessionToken();
   if (!token) {
     if ((await cookies()).has(refreshName())) redirect("/sesion/renovar");
@@ -29,4 +30,4 @@ export async function requireStudent(): Promise<{ id: string; name: string; emai
   }
   if (!response.ok) throw new Error("No se pudo comprobar la sesión. Vuelve a intentarlo.");
   return response.json();
-}
+});
