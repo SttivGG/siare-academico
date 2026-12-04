@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$KeyFile = $(if ($env:H2B1_MFA_KEY_FILE) { $env:H2B1_MFA_KEY_FILE } else { Join-Path $env:LOCALAPPDATA 'SIARE/identity/totp.key' }), [switch]$FirstProvision)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -27,9 +27,17 @@ if ([Environment]::OSVersion.Platform -eq 'Win32NT') {
 $secret = [byte[]]::new(32)
 $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 try { $rng.GetBytes($secret) } finally { $rng.Dispose() }
-$stream = [IO.File]::Open($absolute,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+$temporary = Join-Path $directory ([Guid]::NewGuid().ToString('N') + '.tmp')
 try {
-    $encoded = [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($secret))
-    $stream.Write($encoded,0,$encoded.Length)
-} finally { $stream.Dispose(); [Array]::Clear($secret,0,$secret.Length) }
+    $stream = [IO.File]::Open($temporary,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {
+        $encoded = [Text.Encoding]::ASCII.GetBytes([Convert]::ToBase64String($secret))
+        try { $stream.Write($encoded,0,$encoded.Length); $stream.Flush($true) }
+        finally { [Array]::Clear($encoded,0,$encoded.Length) }
+    } finally { $stream.Dispose() }
+    [IO.File]::Move($temporary, $absolute)
+} finally {
+    [Array]::Clear($secret,0,$secret.Length)
+    if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+}
 Write-Host 'OK: clave MFA creada fuera de Git. Respalda este archivo mediante el procedimiento H2B1 antes de dar de alta factores.'

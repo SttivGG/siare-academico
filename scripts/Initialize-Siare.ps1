@@ -1,10 +1,15 @@
-[CmdletBinding()]
-param([ValidatePattern('^[a-z0-9][a-z0-9_-]+$')][string]$ProjectName = 'siare-academico')
+﻿[CmdletBinding()]
+param(
+    [ValidatePattern('^[a-z0-9][a-z0-9_-]+$')][string]$ProjectName = 'siare-academico',
+    [string]$EnvPath,
+    [ValidatePattern('^[a-f0-9]{32}$')][string]$InstanceId = ([Guid]::NewGuid().ToString('N')),
+    [string]$MfaKeyFile
+)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$envPath = Join-Path $repoRoot '.env'
+if (!$EnvPath) { $EnvPath = Join-Path $repoRoot '.env' }
 if (Test-Path -LiteralPath $envPath) {
     Write-Host '.env ya existe. No se modificaron las credenciales ni la identidad.'
     return
@@ -19,7 +24,12 @@ function New-LocalSecret {
 
 $content = [IO.File]::ReadAllText((Join-Path $repoRoot '.env.example'))
 $content = $content.Replace('COMPOSE_PROJECT_NAME=siare-academico', "COMPOSE_PROJECT_NAME=$ProjectName")
-$content = $content.Replace('SIARE_INSTANCE_ID=', ('SIARE_INSTANCE_ID=' + [Guid]::NewGuid().ToString('N')))
+$content = $content.Replace('SIARE_INSTANCE_ID=', "SIARE_INSTANCE_ID=$InstanceId")
+if ($MfaKeyFile) {
+    if ($MfaKeyFile -match '[\r\n]') { throw 'Ruta MFA incompatible con el archivo .env.' }
+    $keyPath = $MfaKeyFile.Replace('\', '/').Replace("'", "\'")
+    $content += [Environment]::NewLine + "H2B1_MFA_KEY_FILE='$keyPath'" + [Environment]::NewLine
+}
 foreach ($key in @('MYSQL_PASSWORD', 'MYSQL_ROOT_PASSWORD', 'MONGO_PASSWORD', 'MONGO_ROOT_PASSWORD', 'REDIS_PASSWORD', 'CONTENT_SERVICE_TOKEN', 'CLICKHOUSE_PASSWORD', 'PROGRESS_SERVICE_TOKEN')) {
     $content = [regex]::Replace($content, "(?m)^${key}=\r?$", ($key + '=' + (New-LocalSecret)))
 }

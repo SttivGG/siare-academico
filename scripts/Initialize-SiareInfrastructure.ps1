@@ -1,5 +1,5 @@
-[CmdletBinding()]
-param([switch]$NewInstallation)
+﻿[CmdletBinding()]
+param([switch]$NewInstallation, [switch]$ResumeProvision)
 . (Join-Path $PSScriptRoot 'Common.ps1')
 Assert-SiareDocker
 Assert-SiareOwnership
@@ -7,6 +7,17 @@ $existing = @(& docker volume ls -q --filter "label=com.docker.compose.project=$
 if ($LASTEXITCODE -ne 0) { throw 'No se pudieron listar los volumenes.' }
 if ($NewInstallation -and (@(Get-SiareContainers).Count -gt 0 -or $existing.Count -gt 0)) {
     throw 'NewInstallation solo admite un proyecto sin contenedores ni volumenes previos.'
+}
+if ($ResumeProvision) {
+    $journal = Get-Content -Raw -LiteralPath (Join-Path $script:SiareRoot '.local/installer/provision.json') | ConvertFrom-Json
+    if ($NewInstallation -or $journal.instance -cne $script:SiareInstance -or $journal.project -cne $script:SiareProject -or
+        $journal.phase -cne 'provisioning' -or @(Get-SiareContainers).Count -gt 0) {
+        throw 'Solo se puede continuar el aprovisionamiento registrado antes de arrancar contenedores.'
+    }
+    foreach ($volume in $existing) {
+        $consumers = @(& docker ps -aq --filter "volume=$volume")
+        if ($LASTEXITCODE -ne 0 -or $consumers.Count) { throw 'No se puede reanudar con volúmenes ya montados.' }
+    }
 }
 $existing = @(& docker volume ls -q)
 if ($LASTEXITCODE -ne 0) { throw 'No se pudieron comprobar colisiones de nombres.' }
@@ -18,7 +29,7 @@ foreach ($suffix in @($script:SiareLegacyVolumes + 'clickhouse-data')) {
 foreach ($suffix in @($script:SiareLegacyVolumes + 'clickhouse-data')) {
     $name = "${script:SiareProject}_$suffix"
     if ($existing -contains $name) { Assert-SiareVolume $name; continue }
-    if (!$NewInstallation -and $suffix -ne 'clickhouse-data') { throw "Falta $name. No se sustituiran datos por un volumen vacio." }
+    if (!$NewInstallation -and !$ResumeProvision -and $suffix -ne 'clickhouse-data') { throw "Falta $name. No se sustituiran datos por un volumen vacio." }
     & docker volume create --label "com.docker.compose.project=$script:SiareProject" --label "com.docker.compose.volume=$suffix" --label "io.siare.instance=$script:SiareInstance" $name | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "No se pudo crear $name." }
     Assert-SiareVolume $name

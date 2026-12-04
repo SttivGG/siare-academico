@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
   const denied = await fetch(url,{method:'POST',signal:AbortSignal.timeout(10000),
     headers:{'X-ClickHouse-User':process.env.CLICKHOUSE_USER,'X-ClickHouse-Key':'invalid-synthetic-credential'},body:'SELECT 1'});
   assert.equal(denied.status,403,'Invalid ClickHouse credential must be rejected');
-  console.log('OK Express -> ClickHouse: authenticated SELECT 1, academic schema, invalid credential rejected; ingestion pending.');
+  console.log('OK Express -> ClickHouse: authenticated SELECT 1, academic schema and rejection of invalid credentials.');
 })().catch(() => { console.error('ClickHouse connectivity/schema probe failed'); process.exit(1); });
 '@
 Invoke-SiareCompose exec -T progress-api node -e $probe

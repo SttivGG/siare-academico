@@ -1,11 +1,13 @@
 import { test, expect } from "@playwright/test";
 
-test("unconfigured providers are disabled, callbacks fail safely and CSRF is enforced", async ({ page, baseURL }) => {
+test("unconfigured providers are hidden, callbacks fail safely and CSRF is enforced", async ({ page, baseURL }) => {
   await page.route("**/api/bff/auth/oidc/providers", route => route.fulfill({ json: [{ provider: "google", enabled: false }, { provider: "gitlab", enabled: false }] }));
+  const availability = page.waitForResponse("**/api/bff/auth/oidc/providers");
   await page.goto("/login");
-  for (const name of ["Continuar con Google", "Continuar con GitLab"]) await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
+  await availability;
+  for (const name of ["Continuar con Google", "Continuar con GitLab"]) await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Microsoft/ })).toHaveCount(0);
-  await expect(page.getByText("Proveedor no configurado.", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Proveedor no configurado.", { exact: true })).toHaveCount(0);
   expect((await page.request.post("/api/oidc/start", { data: { provider: "google" } })).status()).toBe(403);
   expect((await page.request.post("/api/oidc/start", { headers: { Origin: baseURL!, "X-SIARE-CSRF": "1" }, data: { provider: "google", redirectUri: "https://evil.example" } })).status()).toBe(400);
   expect((await page.request.post("/api/bff/auth/oidc/complete", { headers: { Origin: baseURL!, "X-SIARE-CSRF": "1" }, data: {} })).status()).toBe(404);
@@ -19,6 +21,22 @@ test("unconfigured providers are disabled, callbacks fail safely and CSRF is enf
   expect(await page.locator("body").evaluate(el => el.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: `../.cache/h2b2-login-${test.info().project.name}.png`, fullPage: true });
 });
+
+for (const enabled of ["google", "gitlab", "none"] as const) {
+  test(`landing offers traditional registration and only the configured external provider: ${enabled}`, async ({ page }) => {
+    await page.route("**/api/bff/auth/oidc/providers", route => route.fulfill({
+      json: ["google", "gitlab"].map(provider => ({ provider, enabled: provider === enabled }))
+    }));
+    const availability = page.waitForResponse("**/api/bff/auth/oidc/providers");
+    await page.goto("/");
+    await availability;
+    await page.getByRole("tab", { name: "Registrarse" }).click();
+    await expect(page.getByRole("button", { name: "Crear cuenta", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Google", exact: true })).toHaveCount(enabled === "google" ? 1 : 0);
+    await expect(page.getByRole("button", { name: "GitLab", exact: true })).toHaveCount(enabled === "gitlab" ? 1 : 0);
+    await expect(page.getByText("o continúa con", { exact: true })).toHaveCount(enabled === "none" ? 0 : 1);
+  });
+}
 test("registration offers Google and GitLab and email conflicts direct users to an authenticated link", async ({ page }) => {
   await page.route("**/api/bff/auth/oidc/providers", route => route.fulfill({ json: [{ provider: "google", enabled: true }, { provider: "gitlab", enabled: true }] }));
   await page.goto("/registro");
