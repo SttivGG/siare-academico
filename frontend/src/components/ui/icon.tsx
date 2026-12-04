@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 const paths = {
   home: "m3 10 9-7 9 7v11h-6v-7H9v7H3Z",
   book: "M12 5C8 2 4 3 2 4v15c3-2 7-2 10 0 3-2 7-2 10 0V4c-2-1-6-2-10 1Zm0 0v14",
+  gamepad: "M8 7h8a4 4 0 0 1 4 3l2 6a2.5 2.5 0 0 1-4.2 2.5L15 16H9l-2.8 2.5A2.5 2.5 0 0 1 2 16l2-6a4 4 0 0 1 4-3Zm0 3v4m-2-2h4m6-1h.01m2 2h.01",
   file: "M5 3h9l5 5v13H5Zm9 0v5h5M8 12h8m-8 4h6",
   folder: "M3 6h7l2 3h9v11H3z",
   search: "M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0Zm-2 4 6 6",
