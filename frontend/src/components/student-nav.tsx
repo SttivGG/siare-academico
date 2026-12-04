@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppearance, setAppearance } from "../lib/appearance-store";
+import { announceStudentSignOut } from "../lib/student-session-events";
 import { Button } from "./ui/primitives";
 import { Icon } from "./ui/icon";
 import { ThemeControl } from "./ui/theme-control";
@@ -20,7 +21,14 @@ export function StudentNav({ role = "USER", user }: { role?: string; user: { nam
   const account = useRef<HTMLDetailsElement>(null), accountTrigger = useRef<HTMLElement>(null);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
   const railId = useId();
-  const links = [{ href: "/inicio", label: "Inicio", icon: "home" }, { href: "/materias", label: "Mis materias", icon: "book" }, { href: "/sesiones", label: "Sesiones", icon: "sessions" }, { href: "/seguridad", label: "Seguridad", icon: "shield" }, ...(["ADMIN", "SUPERADMIN"].includes(role) ? [{ href: "/administracion", label: "Administración", icon: "admin" }] : [])];
+  const links: { href: string; label: string; icon: Parameters<typeof Icon>[0]["name"] }[] = [
+    { href: "/inicio", label: "Inicio", icon: "home" },
+    { href: "/materias", label: "Mis materias", icon: "book" },
+    { href: "/kids", label: "Kids", icon: "gamepad" },
+    { href: "/sesiones", label: "Sesiones", icon: "sessions" },
+    { href: "/seguridad", label: "Seguridad", icon: "shield" },
+  ];
+  if (["ADMIN", "SUPERADMIN"].includes(role)) links.push({ href: "/administracion", label: "Administración", icon: "admin" });
   const active = (href: string) => pathname === href || href === "/materias" && pathname.startsWith("/materias/");
   const current = pathname === "/configuracion/apariencia" ? "Apariencia" : pathname === "/materias/nueva" ? "Crear materia" : pathname.startsWith("/materias/") ? "Espacio de estudio" : links.find(link => active(link.href))?.label ?? "Mi espacio";
   useEffect(() => { if (account.current) account.current.open = false; setMobileOpen(false); }, [pathname]);
@@ -53,7 +61,7 @@ export function StudentNav({ role = "USER", user }: { role?: string; user: { nam
   async function logout() {
     if (submitting.current) return; submitting.current = true;
     setPending(true); setError("");
-    try { await api("auth/logout", "POST"); let cleared = true; try { await academic?.clear(); } catch { cleared = false; } router.replace(cleared ? "/login" : "/login?copia=error-al-eliminar"); router.refresh(); }
+    try { await api("auth/logout", "POST"); announceStudentSignOut(); let cleared = true; try { await academic?.clear(); } catch { cleared = false; } router.replace(cleared ? "/login" : "/login?copia=error-al-eliminar"); router.refresh(); }
     catch { setError("No se pudo cerrar la sesión. Inténtalo de nuevo."); }
     finally { submitting.current = false; setPending(false); }
   }
@@ -61,7 +69,21 @@ export function StudentNav({ role = "USER", user }: { role?: string; user: { nam
     <aside ref={rail} id={railId} aria-label="Barra de navegación" className={styles.rail} data-mobile-open={mobileOpen}>
       <Link href="/inicio" className={styles.brand} aria-label="SIARE · Inicio"><span className={styles.monogram}>S</span><span className={styles.railLabel}>SIARE <small>Académico</small></span></Link>
       <button type="button" className={styles.collapse} aria-label={expanded ? "Contraer navegación" : "Expandir navegación"} aria-expanded={expanded} aria-controls={railId} title={expanded ? "Contraer navegación" : "Expandir navegación"} onClick={() => setAppearance({ expanded: !expanded })}><Icon name="menu" /><span className={styles.railLabel}>Contraer barra</span></button>
-      <nav aria-label="Navegación principal" className={styles.railLinks}>{links.map(link => <Link key={link.href} href={link.href} title={link.label} aria-label={link.label} aria-current={active(link.href) ? "page" : undefined} className={styles.navLink}><Icon name={link.icon as Parameters<typeof Icon>[0]["name"]} /><span className={styles.railLabel}>{link.label}</span></Link>)}</nav>
+      <nav aria-label="Navegación principal" className={styles.railLinks}>
+        {links.map(link => {
+          const isKids = link.href === "/kids";
+          return <Link key={link.href} href={link.href} title={link.label} aria-label={link.label} aria-current={active(link.href) ? "page" : undefined} className={isKids ? `${styles.navLink} ${styles.kidsLink}` : styles.navLink}>
+            {isKids ? <span className={styles.kidsIcon} aria-hidden="true">
+              <Icon name={link.icon} />
+              <Icon name="spark" className={styles.kidsStar} />
+              <Icon name="spark" className={styles.kidsStar} />
+            </span> : <Icon name={link.icon} />}
+            {isKids ? <span className={`${styles.railLabel} ${styles.kidsLabel}`} aria-hidden="true">
+              {[...link.label].map(letter => <span key={letter}>{letter}</span>)}
+            </span> : <span className={styles.railLabel}>{link.label}</span>}
+          </Link>;
+        })}
+      </nav>
       <details ref={account} className={styles.account}>
         <summary ref={accountTrigger} aria-label="Menú de cuenta" title="Menú de cuenta" className={styles.accountTrigger}><span className={styles.avatar}><Icon name="account" /></span><span className={styles.railLabel}><strong>{user.name}</strong><small>Mi cuenta</small></span></summary>
         <div className={styles.accountMenu}><strong>{user.name}</strong><p className="hint identity-id">{user.email}</p><Link href="/seguridad"><Icon name="shield" />Cuenta y seguridad</Link><Link href="/sesiones"><Icon name="sessions" />Mis sesiones</Link><Link href="/configuracion/apariencia"><Icon name="appearance" />Apariencia</Link><Button variant="subtle" busy={pending} onClick={logout}>{pending ? "Cerrando…" : "Cerrar sesión"}</Button>{error && <p role="alert" className="notice error">{error}</p>}</div>

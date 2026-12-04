@@ -1,0 +1,9 @@
+.kids { display: grid; gap: .75rem; }
+.frame {
+  display: block;
+  inline-size: 100%;
+  block-size: max(26rem, calc(100dvh - 11rem));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--glass-reading);
+}
