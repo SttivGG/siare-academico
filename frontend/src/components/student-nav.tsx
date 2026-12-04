@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppearance, setAppearance } from "../lib/appearance-store";
+import { announceStudentSignOut } from "../lib/student-session-events";
 import { Button } from "./ui/primitives";
 import { Icon } from "./ui/icon";
 import { ThemeControl } from "./ui/theme-control";
@@ -60,7 +61,7 @@ export function StudentNav({ role = "USER", user }: { role?: string; user: { nam
   async function logout() {
     if (submitting.current) return; submitting.current = true;
     setPending(true); setError("");
-    try { await api("auth/logout", "POST"); let cleared = true; try { await academic?.clear(); } catch { cleared = false; } router.replace(cleared ? "/login" : "/login?copia=error-al-eliminar"); router.refresh(); }
+    try { await api("auth/logout", "POST"); announceStudentSignOut(); let cleared = true; try { await academic?.clear(); } catch { cleared = false; } router.replace(cleared ? "/login" : "/login?copia=error-al-eliminar"); router.refresh(); }
     catch { setError("No se pudo cerrar la sesión. Inténtalo de nuevo."); }
     finally { submitting.current = false; setPending(false); }
   }

@@ -1,0 +1,96 @@
+services:
+  frontend:
+    environment:
+      KIDS_GAME_ORIGIN: ${KIDS_GAME_ORIGIN:-http://localhost:3147}
+      KIDS_PARTITION_KEY_FILE: /run/secrets/kids-partition-key
+    secrets: [kids-partition-key]
+    depends_on:
+      kids-game: { condition: service_healthy }
+
+  kids-game:
+    image: ${COMPOSE_PROJECT_NAME:-siare-academico}-kids:9070c1e
+    build:
+      context: ./services/siare-kids
+    environment:
+      TASKUP_PARENT_ORIGIN: ${APP_ORIGIN:-http://127.0.0.1:3100}
+      TASKUP_PUBLIC_ORIGIN: ${KIDS_GAME_ORIGIN:-http://localhost:3147}
+      JWT_SECRET_FILE: /run/secrets/kids-jwt
+      KIDS_MONGO_PASSWORD_FILE: /run/secrets/kids-mongo-password
+    secrets: [kids-jwt, kids-mongo-password]
+    ports: ["127.0.0.1:${KIDS_PORT:-3147}:4173"]
+    depends_on:
+      kids-mongo: { condition: service_healthy }
+    networks: [kids-edge, kids-data]
+    labels:
+      io.siare.instance: ${SIARE_INSTANCE_ID:?Required}
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m,mode=1777"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4173/api/health',{signal:AbortSignal.timeout(3000)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 4s
+      retries: 12
+      start_period: 10s
+
+  kids-mongo:
+    image: mongo:8.0.34@sha256:b9924c330a8bbc5800fe9c69f04a84e221eca7b28fd049a0354147d9908fa142
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: taskup-root
+      MONGO_INITDB_ROOT_PASSWORD_FILE: /run/secrets/kids-mongo-root
+    secrets: [kids-mongo-root, kids-mongo-password]
+    configs:
+      - source: kids-mongo-init
+        target: /docker-entrypoint-initdb.d/10-taskup.js
+    volumes:
+      - kids-mongo-data:/data/db
+      - kids-mongo-config:/data/configdb
+    networks: [kids-data]
+    labels:
+      io.siare.instance: ${SIARE_INSTANCE_ID:?Required}
+    restart: unless-stopped
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--host", "kids-mongo", "taskup", "--eval", "db.auth('taskup',require('node:fs').readFileSync('/run/secrets/kids-mongo-password','utf8').trim()); quit(db.runCommand({ping:1}).ok === 1 ? 0 : 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+configs:
+  kids-mongo-init:
+    content: |
+      const password = require('node:fs').readFileSync('/run/secrets/kids-mongo-password', 'utf8').trim();
+      db.getSiblingDB('taskup').createUser({ user: 'taskup', pwd: password, roles: ['readWrite'] });
+
+secrets:
+  kids-partition-key:
+    file: ${KIDS_SECRET_DIR:-.local/h8-a-kids/secrets}/partition-key
+  kids-jwt:
+    file: ${KIDS_SECRET_DIR:-.local/h8-a-kids/secrets}/jwt
+  kids-mongo-root:
+    file: ${KIDS_SECRET_DIR:-.local/h8-a-kids/secrets}/mongo-root
+  kids-mongo-password:
+    file: ${KIDS_SECRET_DIR:-.local/h8-a-kids/secrets}/mongo-password
+
+networks:
+  kids-edge:
+    labels:
+      io.siare.instance: ${SIARE_INSTANCE_ID:?Required}
+  kids-data:
+    internal: true
+    labels:
+      io.siare.instance: ${SIARE_INSTANCE_ID:?Required}
+
+volumes:
+  kids-mongo-data:
+    labels:
+      io.siare.instance: ${SIARE_INSTANCE_ID:?Required}
+  kids-mongo-config:
+    labels:
+      io.siare.instance: ${SIARE_INSTANCE_ID:?Required}

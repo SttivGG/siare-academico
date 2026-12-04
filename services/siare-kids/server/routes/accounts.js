@@ -5,6 +5,7 @@ import { Player } from '../models/Player.js';
 import { issueToken } from '../middleware/auth.js';
 import { applyEvents, publicPlayer } from './progress.js';
 import { newProgress } from '../../client/src/data/progress.js';
+import { scopedHandle } from '../embed.js';
 
 export const accountRoutes = Router();
 accountRoutes.use(rateLimit({ windowMs:15 * 60 * 1000, limit:40, standardHeaders:'draft-7', legacyHeaders:false, message:{ error:'Demasiados intentos. Espera unos minutos.' } }));
@@ -28,8 +29,9 @@ accountRoutes.post('/register', async (req, res) => {
   }
   try {
     const passwordHash = await bcrypt.hash(input.password, 12);
-    const player = await Player.create({ name:input.name, handle:input.handle, passwordHash, progress:imported.progress, receipts:imported.receipts });
-    res.status(201).json({ token:issueToken(player.id), ...publicPlayer(player) });
+    const partition = req.kidsContext?.partition;
+    const player = await Player.create({ name:input.name, handle:scopedHandle(input.handle, partition), passwordHash, progress:imported.progress, receipts:imported.receipts });
+    res.status(201).json({ token:issueToken(player.id, partition), ...publicPlayer(player) });
   } catch (error) {
     if (error.code === 11000) return res.status(409).json({ error:'Ese nombre ya está ocupado.' });
     throw error;
@@ -39,9 +41,10 @@ accountRoutes.post('/register', async (req, res) => {
 accountRoutes.post('/login', async (req, res) => {
   const input = credentials(req.body);
   if (!input) return res.status(401).json({ error:'El nombre o la contraseña no coinciden.' });
-  const player = await Player.findOne({ handle:input.handle }).select('+passwordHash').lean();
+  const partition = req.kidsContext?.partition;
+  const player = await Player.findOne({ handle:scopedHandle(input.handle, partition) }).select('+passwordHash').lean();
   const dummyHash = '$2b$12$E03PFUhdljQp9zbLAa8Yuuc9sXlZ/0/Vg7aEVGgkYHt/8MycZqctm';
   const match = await bcrypt.compare(input.password, player?.passwordHash ?? dummyHash);
   if (!player || !match) return res.status(401).json({ error:'El nombre o la contraseña no coinciden.' });
-  res.json({ token:issueToken(player._id), ...publicPlayer(player) });
+  res.json({ token:issueToken(player._id, partition), ...publicPlayer(player) });
 });

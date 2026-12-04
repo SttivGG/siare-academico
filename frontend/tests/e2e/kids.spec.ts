@@ -39,6 +39,9 @@ test("Kids está entre Mis materias y Sesiones y admite teclado y recarga", asyn
 
   await expect(page).toHaveURL(/\/kids$/);
   await expect(page.getByRole("heading", { name: "SIARE Kids" })).toBeVisible();
+  const iframe = page.locator('iframe[title="TaskUP Aventura"]');
+  await expect(iframe).toBeVisible();
+  await expect(iframe.contentFrame().getByRole("heading", { name: /Hola/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Ruta actual" }).getByText("Kids")).toHaveAttribute("aria-current", "page");
   await page.reload();
   await expect(page.getByRole("heading", { name: "SIARE Kids" })).toBeVisible();
