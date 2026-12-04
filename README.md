@@ -10,7 +10,7 @@ cd siare-academico
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Install-Siare.ps1
 ```
 
-El instalador prepara los nueve servicios, Flyway V1–V8, progreso, analítica y el baseline de aprendizaje adaptativo. Abre <http://127.0.0.1:3100> tras verificar el arranque. El registro con correo y contraseña queda disponible. Usa `-SkipProviders` para omitir las preguntas de Google, GitLab y Gemini y `-NoBrowser` para evitar la apertura automática.
+El instalador prepara once servicios, incluidos TaskUP Aventura y su MongoDB dedicado. Verifica Flyway V1–V8, progreso, analítica y el baseline de aprendizaje adaptativo antes de abrir <http://127.0.0.1:3100>. El registro con correo y contraseña queda disponible. Usa `-SkipProviders` para omitir las preguntas de Google, GitLab y Gemini y `-NoBrowser` para evitar la apertura automática.
 
 El log está en `.local/installer/install.log`. Si una etapa falla, corrige la causa indicada y repite el mismo comando. Guarda un respaldo de `.env`, la carpeta privada `.local/installer`, la clave MFA externa y los volúmenes de la instalación.
 
@@ -123,9 +123,9 @@ Antes de arrancar, el script prepara `CONTENT_SERVICE_TOKEN` si falta. `DOCUMENT
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Start-Siare.ps1 -SkipBuild
 ```
 
-Abre <http://127.0.0.1:3100>. La API principal expone `GET http://127.0.0.1:8180/health`. Ambos puertos se vinculan solo a `127.0.0.1`.
+Abre <http://127.0.0.1:3100>. La API principal expone `GET http://127.0.0.1:8180/health`. TaskUP publica su puerto en `127.0.0.1:3147` por defecto y el estudiante entra desde `/kids` en SIARE. [Operación y recuperación de Kids](docs/OPERACION_SIARE.md#siare-kids).
 
-El arranque también ejecuta `Initialize-SiareKeys.ps1`: genera una sola vez un par RSA de 3072 bits en el volumen `jwt-keys`, externo al repositorio, y conserva las claves en arranques posteriores. Spring lo monta en modo lectura. El script usa una imagen Node fijada y un contenedor temporal sin red; la composición conserva exactamente nueve servicios. No borres ese volumen: los tokens existentes dependen de esas claves.
+El arranque ejecuta `Initialize-SiareKeys.ps1` para preparar el par RSA de 3072 bits en el volumen `jwt-keys`. Spring lo monta en modo lectura y reutiliza las claves en los arranques posteriores. La validez de los tokens existentes depende de conservar el volumen.
 
 ## Verificar y detener
 
@@ -133,15 +133,15 @@ El arranque también ejecuta `Initialize-SiareKeys.ps1`: genera una sola vez un 
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Siare.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Phase1.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Phase2.ps1 -SimulatePythonOutage -RestartContainers
-# Opcional: prueba de persistencia que reinicia exclusivamente los nueve contenedores SIARE.
+# Opcional: reinicio de los servicios que cubre la prueba de persistencia de Fase 1.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Test-Phase1.ps1 -RestartContainers
-docker compose -f compose.datos.yml -f compose.apps.yml --env-file .env config --quiet
-docker compose -f compose.datos.yml -f compose.apps.yml --env-file .env ps
-docker compose -f compose.datos.yml -f compose.apps.yml --env-file .env logs --tail 80 core-api content-ai progress-api frontend
+docker compose -f compose.datos.yml -f compose.apps.yml -f compose.kids.yml --env-file .env config --quiet
+docker compose -f compose.datos.yml -f compose.apps.yml -f compose.kids.yml --env-file .env ps
+docker compose -f compose.datos.yml -f compose.apps.yml -f compose.kids.yml --env-file .env logs --tail 80 core-api content-ai progress-api frontend kids-game kids-mongo
 powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Stop-Siare.ps1
 ```
 
-`Test-Siare.ps1` exige los nueve servicios `healthy`, vuelve a ejecutar las consultas de los cinco motores de datos, consulta los tres backends y comprueba tanto la página como `frontend -> servidor Next.js -> Spring`. También revisa que solo estén publicados los puertos 3100 y 8180 en loopback. `Test-Phase1.ps1` necesita Node.js 24 en el host y crea cuentas sintéticas `@example.test` para comprobar la API, el BFF y CSRF, sin eliminar datos. Un fallo termina el script con error.
+`Test-Siare.ps1` exige los once servicios `healthy`, comprueba las conexiones autenticadas a las bases de datos, visita la página y verifica la conexión de Next.js con Spring y de TaskUP con MongoDB. Solo se publican en loopback los puertos 3100, 8180 y el configurado para Kids. `Test-Phase1.ps1` necesita Node.js 24 y crea cuentas sintéticas `@example.test` para comprobar la API, el BFF y CSRF.
 
 Para retirar exclusivamente los contenedores de esta instancia, conservando todos sus volúmenes:
 

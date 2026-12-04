@@ -9,7 +9,13 @@ Assert-SiareOwnership
 Test-SiareComposeFiles
 Assert-SiareExclusiveVolumes
 
-$expected = @($script:SiareDataServices + $script:SiareAppServices)
+$expected = @($script:SiareDataServices + $script:SiareAppServices + $script:SiareKidsServices)
+$kidsPort = $null
+if ($script:SiareKidsServices.Count) {
+    $json = @(Invoke-SiareCompose config --format json)
+    $kidsPort = Get-SiareKidsPort (ConvertFrom-Json -InputObject ($json -join [Environment]::NewLine))
+    & (Join-Path $PSScriptRoot 'Initialize-SiareKids.ps1') -InstallationRoot $InstallationRoot -VerifyOnly
+}
 foreach ($service in $expected) {
     $id = Invoke-SiareCompose ps --quiet $service
     if (!$id) { throw "Servicio ausente: $service" }
@@ -19,7 +25,9 @@ foreach ($service in $expected) {
 }
 
 # Re-run each real DB healthcheck, without printing credentials.
-foreach ($service in $script:SiareDataServices) {
+$dataServices = $script:SiareDataServices
+if ($kidsPort) { $dataServices += 'kids-mongo' }
+foreach ($service in $dataServices) {
     $id = Invoke-SiareCompose ps --quiet $service
     $probeJson = & docker inspect --format '{{json .Config.Healthcheck.Test}}' $id
     if ($LASTEXITCODE -ne 0) { throw "No se pudo obtener el healthcheck: $service" }
@@ -29,8 +37,12 @@ foreach ($service in $script:SiareDataServices) {
         # Pass shell text on stdin to preserve quotes in Windows PowerShell 5.1.
         $probe[1] | Invoke-SiareCompose exec -T $service sh -ec 'tr -d \\015 | sh -e'
     } elseif ($probe[0] -eq 'CMD') {
-        $probeCommand = @('exec', '-T', $service) + @($probe[1..($probe.Count - 1)])
-        Invoke-SiareCompose @probeCommand
+        if ($service -eq 'kids-mongo') {
+            $probe[-1] | Invoke-SiareCompose exec -T kids-mongo mongosh --quiet --host kids-mongo taskup --file /dev/stdin
+        } else {
+            $probeCommand = @('exec', '-T', $service) + @($probe[1..($probe.Count - 1)])
+            Invoke-SiareCompose @probeCommand
+        }
     } else { throw "Healthcheck no soportado: $service" }
     Write-Host "OK conexion autenticada/consulta: $service"
 }
@@ -46,7 +58,19 @@ if ($page.StatusCode -ne 200 -or $page.Content -cnotmatch '>[ \t]*(?:Servicio de
     throw 'La pagina no confirma comunicacion con Spring.'
 }
 
-# Prove only the two approved host ports are published.
+if ($kidsPort) {
+    $kidsMongoAdminProbe = @'
+const admin = db.getSiblingDB('admin');
+admin.auth(process.env.MONGO_INITDB_ROOT_USERNAME, require('node:fs').readFileSync('/run/secrets/kids-mongo-root','utf8').trim());
+quit(admin.runCommand({connectionStatus:1}).authInfo.authenticatedUsers.length === 1 ? 0 : 1);
+'@
+    $kidsMongoAdminProbe | Invoke-SiareCompose exec -T kids-mongo mongosh --quiet --host kids-mongo --file /dev/stdin
+    $kids = Invoke-RestMethod -Uri "http://127.0.0.1:$kidsPort/api/health" -TimeoutSec 10
+    if ($kids.status -cne 'ok' -or $kids.database -cne 'mongodb') { throw 'Kids no responde con MongoDB disponible.' }
+    Write-Host 'OK Kids -> MongoDB.'
+}
+
+# Verify that only the approved host ports are published.
 foreach ($service in $expected) {
     $id = Invoke-SiareCompose ps --quiet $service
     $bindings = & docker inspect --format '{{json .HostConfig.PortBindings}}' $id | ConvertFrom-Json
@@ -54,11 +78,13 @@ foreach ($service in $expected) {
     if ($null -eq $bindings) { continue }
     foreach ($property in $bindings.PSObject.Properties) {
         foreach ($binding in $property.Value) {
-            $allowed = ($service -eq 'frontend' -and $binding.HostPort -eq '3100') -or ($service -eq 'core-api' -and $binding.HostPort -eq '8180')
+            $allowed = ($service -eq 'frontend' -and $binding.HostPort -eq '3100') -or
+                ($service -eq 'core-api' -and $binding.HostPort -eq '8180') -or
+                ($service -eq 'kids-game' -and $property.Name -eq '4173/tcp' -and $binding.HostPort -eq [string]$kidsPort)
             if (!$allowed -or $binding.HostIp -ne '127.0.0.1') { throw "Puerto no autorizado publicado por $service." }
         }
     }
 }
 & (Join-Path $controls 'Test-ClickHouse.ps1')
-Write-Host 'OK infraestructura: tres backends, cinco motores de datos, puertos y frontend -> Spring.'
+Write-Host "OK infraestructura: $($expected.Count) servicios, puertos y frontend -> Spring."
 Write-Host 'La disponibilidad funcional de progreso e indicadores se valida con pruebas de integracion independientes.'

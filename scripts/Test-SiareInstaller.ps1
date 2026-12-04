@@ -36,7 +36,7 @@ function Get-FixtureModel {
 $cases = 0
 try {
     New-Item -ItemType Directory -Path (Join-Path $fixture 'scripts') -Force | Out-Null
-    foreach ($file in @('.env.example', 'compose.datos.yml', 'compose.apps.yml', 'scripts/Initialize-Siare.ps1')) {
+    foreach ($file in @('.env.example', 'compose.datos.yml', 'compose.apps.yml', 'compose.kids.yml', 'scripts/Initialize-Siare.ps1')) {
         Copy-Item -LiteralPath (Join-Path $repo $file) -Destination (Join-Path $fixture $file)
     }
     $script:InstallLock = Open-SiareInstallerLock
@@ -51,10 +51,60 @@ try {
     $envHash = (Get-FileHash -LiteralPath $envFile).Hash
     & (Join-Path $fixture 'scripts/Initialize-Siare.ps1') -ProjectName $journal.project
     Assert-Equal (Get-FileHash -LiteralPath $envFile).Hash $envHash 'Reejecución cambió .env'
+    . (Join-Path $PSScriptRoot 'Common.ps1') -InstallationRoot $fixture
     $model = Get-FixtureModel
     Assert-SiareRequiredCredentials $model
     Assert-Equal $model.services.'core-api'.labels.'io.siare.instance' $journal.instance 'Compose perdió la identidad'
+    Assert-Equal @($model.services.PSObject.Properties).Count 11 'El modelo debe incluir once servicios'
+    Assert-Equal (Get-SiareKidsPort $model) 3147 'Puerto local de Kids incorrecto'
+    Assert-Equal $model.services.frontend.depends_on.'kids-game'.condition 'service_healthy' 'Frontend debe esperar TaskUP'
+    Assert-Equal $model.services.'kids-game'.depends_on.'kids-mongo'.condition 'service_healthy' 'TaskUP debe esperar MongoDB'
+    Assert-Equal $model.networks.'kids-data'.internal $true 'MongoDB Kids debe estar aislado'
+    Assert-Equal $model.volumes.'kids-mongo-data'.name "$($journal.project)_kids-mongo-data" 'Falta el volumen de datos de Kids'
+    Assert-Equal $model.volumes.'kids-mongo-config'.name "$($journal.project)_kids-mongo-config" 'Falta el volumen de configuración de Kids'
     $cases++
+
+    & {
+        $realDocker = ${function:docker}
+        $fixtureVolumes = @()
+        function docker {
+            $global:LASTEXITCODE = 0
+            if ($args[0] -eq 'volume' -and $args[1] -eq 'ls') { return $fixtureVolumes }
+            if ($args[0] -eq 'volume' -and $args[1] -eq 'inspect') {
+                if ($args[2] -notin $fixtureVolumes) { throw 'Volumen simulado no encontrado.' }
+                return (@{ Labels = @{ 'io.siare.instance' = $journal.instance; 'com.docker.compose.project' = $journal.project } } | ConvertTo-Json -Compress)
+            }
+            if ($args[0] -eq 'compose' -and $args -contains 'ps') { return }
+            & $realDocker @args
+        }
+        $initializeKids = Join-Path $PSScriptRoot 'Initialize-SiareKids.ps1'
+        & $initializeKids -InstallationRoot $fixture
+        $secrets = @($model.secrets.PSObject.Properties | Where-Object Name -Like 'kids-*')
+        Assert-Equal $secrets.Count 4 'Kids requiere cuatro secretos'
+        $hashes = @($secrets | ForEach-Object { (Get-FileHash -LiteralPath $_.Value.file).Hash })
+        Assert-Equal @($hashes | Sort-Object -Unique).Count 4 'Los secretos de Kids deben ser independientes'
+        $identityPath = Join-Path $fixture '.local/h8-a-kids/identity.json'
+        [IO.File]::Delete($identityPath) # Simulate interruption after creating three of the files.
+        $mongoRoot = $model.secrets.'kids-mongo-root'.file
+        [IO.File]::Delete($mongoRoot)
+        & $initializeKids -InstallationRoot $fixture
+        foreach ($entry in @($secrets | Where-Object Name -NE 'kids-mongo-root')) {
+            if ((Get-FileHash -LiteralPath $entry.Value.file).Hash -notin $hashes) { throw 'La reanudacion cambio un secreto existente.' }
+        }
+        $fixtureVolumes = @($model.volumes.'kids-mongo-data'.name)
+        & $initializeKids -InstallationRoot $fixture # Interrupted before creating both volumes.
+        $fixtureVolumes += $model.volumes.'kids-mongo-config'.name
+        & $initializeKids -InstallationRoot $fixture
+        & $initializeKids -InstallationRoot $fixture -VerifyOnly
+        $fixtureVolumes = @($model.volumes.'kids-mongo-data'.name)
+        Assert-Rejected { & $initializeKids -InstallationRoot $fixture } 'Falta un volumen persistente'
+        $fixtureVolumes += $model.volumes.'kids-mongo-config'.name
+        [IO.File]::WriteAllText($mongoRoot, (New-SiareInstallerSecret))
+        Assert-Rejected { & $initializeKids -InstallationRoot $fixture } 'identidad de Kids cambio'
+        [IO.File]::Delete($mongoRoot)
+        Assert-Rejected { & $initializeKids -InstallationRoot $fixture } 'Restaura el secreto original'
+    }
+    $cases += 3
 
     $journal.phase = 'provisioned'
     Save-SiareProvisionJournal $journal

@@ -46,7 +46,7 @@ try {
         Assert-SiareProjectUnused $ProjectName
         Assert-SiareInstallerPorts
         Assert-SiareInstallerCapacity $memory -NeedsBuild
-        Assert-SiareDownloadAccess @('core-api', 'content-ai', 'progress-api', 'frontend') -Registry
+        Assert-SiareDownloadAccess @('core-api', 'content-ai', 'progress-api', 'kids-game', 'frontend') -Registry
     } else {
         . (Join-Path $PSScriptRoot 'Common.ps1')
         if ($PSBoundParameters.ContainsKey('ProjectName') -and $ProjectName -cne $script:SiareProject) { throw 'ProjectName no puede cambiar el proyecto de una instalación existente.' }
@@ -54,7 +54,6 @@ try {
         Assert-SiareOwnership
         Assert-SiareReadyForSplit
         Assert-SiareExclusiveVolumes
-        Assert-SiareInstallerPorts @(Get-SiareContainers)
         Assert-SiareInstallerCapacity $memory -NeedsBuild:$Update
     }
 
@@ -94,7 +93,11 @@ try {
         Assert-SiareInstallerNetwork
     }
     Test-SiareComposeFiles
+    if (!$script:SiareKidsServices.Count) {
+        throw 'El manifiesto activo debe incorporar Kids con sus imágenes aprobadas. Sigue el despliegue selectivo de OPERACION_SIARE.md.'
+    }
     $model = Get-SiareInstallerModel
+    Assert-SiareInstallerPorts -OwnedContainers @(Get-SiareContainers) -KidsPort (Get-SiareKidsPort $model)
     Assert-SiareRequiredCredentials $model
     Assert-SiareDataContinuity $model
     $builds = @(Get-SiareBuildPlan $model -Update:$Update -Provisioned:($journal -and $journal.managed))
@@ -103,6 +106,7 @@ try {
     if (!$fresh) { Assert-SiareDownloadAccess $builds -Registry:$pull }
 
     Enter-SiareStage 3
+    & (Join-Path $PSScriptRoot 'Initialize-SiareKids.ps1')
     $mfaPath = @($model.services.'core-api'.volumes | Where-Object { $_.target -eq '/run/siare-mfa/totp.key' })[0].source
     if ($provisioning) {
         if ([IO.Path]::GetFullPath($mfaPath) -ine [IO.Path]::GetFullPath((Get-SiareNewMfaPath $journal.instance))) {
@@ -131,6 +135,7 @@ try {
 
     Enter-SiareStage 5
     Start-SiareServices -Services $script:SiareDataServices -WaitTimeout $WaitTimeout -NoRecreate | Out-Null
+    Start-SiareServices -Services @('kids-mongo') -WaitTimeout $WaitTimeout -NoRecreate -NoDependencies | Out-Null
     Test-SiareDataAdministrators
     & (Join-Path $PSScriptRoot 'Initialize-SiareProgressSchema.ps1') -EnvPath $script:SiareEnv -Apply -Confirm:$false
 
@@ -161,9 +166,12 @@ try {
     if ($model.services.'core-api'.environment.PROGRESS_DELIVERY_ENABLED -cne 'true') {
         throw 'Un overlay impide activar el outbox. Revisa PROGRESS_DELIVERY_ENABLED en el Compose efectivo.'
     }
-    Start-SiareServices -Services @('core-api', 'frontend') -WaitTimeout $WaitTimeout -Offline | Out-Null
+    Start-SiareServices -Services @('kids-game') -WaitTimeout $WaitTimeout -Offline -NoDependencies | Out-Null
+    Start-SiareServices -Services @('core-api') -WaitTimeout $WaitTimeout -Offline -NoDependencies | Out-Null
+    Start-SiareServices -Services @('frontend') -WaitTimeout $WaitTimeout -Offline -NoDependencies | Out-Null
 
     Enter-SiareStage 10
+    & (Join-Path $PSScriptRoot 'Initialize-SiareKids.ps1')
     & (Join-Path $PSScriptRoot 'Test-Siare.ps1')
     Test-SiareFlyway
     Test-SiareRunningFeatures $model

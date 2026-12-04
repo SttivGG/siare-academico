@@ -181,7 +181,7 @@ function Assert-SiareDownloadAccess([string[]]$Services, [switch]$Registry) {
     if ($Registry -or $Services.Count) { $urls += 'https://registry-1.docker.io/v2/', 'https://auth.docker.io/token?service=registry.docker.io' }
     if ($Services -contains 'core-api') { $urls += 'https://repo.maven.apache.org/maven2/' }
     if ($Services -contains 'content-ai') { $urls += 'https://pypi.org/simple/', 'https://files.pythonhosted.org/', 'https://deb.debian.org/debian/' }
-    if ($Services -contains 'frontend' -or $Services -contains 'progress-api') { $urls += 'https://registry.npmjs.org/' }
+    if ($Services -contains 'frontend' -or $Services -contains 'progress-api' -or $Services -contains 'kids-game') { $urls += 'https://registry.npmjs.org/' }
     foreach ($url in $urls) {
         $hostName = ([uri]$url).Host
         $method = if ($hostName -eq 'auth.docker.io') { 'Get' } else { 'Head' }
@@ -284,20 +284,25 @@ function Assert-SiareProjectUnused([string]$Project) {
     }
 }
 
-function Assert-SiareInstallerPorts([string[]]$OwnedContainers = @()) {
+function Assert-SiareInstallerPorts([string[]]$OwnedContainers = @(), [int]$KidsPort = 3147) {
+    if ($KidsPort -in @(3100, 8180)) { throw 'El puerto Kids debe ser independiente de frontend y core-api.' }
+    $published = @{
+        'core-api' = @{ binding = '8080/tcp'; port = 8180 }
+        frontend = @{ binding = '3000/tcp'; port = 3100 }
+        'kids-game' = @{ binding = '4173/tcp'; port = $KidsPort }
+    }
     $owned = @()
     foreach ($id in $OwnedContainers) {
         $info = docker inspect --format '{{.State.Running}}|{{index .Config.Labels "com.docker.compose.service"}}|{{json .NetworkSettings.Ports}}' $id
         if ($LASTEXITCODE -ne 0) { throw 'No se pudo comprobar a quién pertenecen los puertos.' }
         $running, $service, $ports = $info -split '\|', 3
-        if ($running -ne 'true' -or $service -notin @('core-api', 'frontend')) { continue }
-        $binding = if ($service -eq 'core-api') { '8080/tcp' } else { '3000/tcp' }
-        $port = if ($service -eq 'core-api') { 8180 } else { 3100 }
-        foreach ($item in @(Get-SiareProperty (ConvertFrom-Json $ports) $binding)) {
-            if ($item -and $item.HostIp -eq '127.0.0.1' -and $item.HostPort -eq [string]$port) { $owned += $port }
+        if ($running -ne 'true' -or !$published.ContainsKey($service)) { continue }
+        $expected = $published[$service]
+        foreach ($item in @(Get-SiareProperty (ConvertFrom-Json $ports) $expected.binding)) {
+            if ($item -and $item.HostIp -eq '127.0.0.1' -and $item.HostPort -eq [string]$expected.port) { $owned += $expected.port }
         }
     }
-    foreach ($port in @(3100, 8180)) {
+    foreach ($port in @(3100, 8180, $KidsPort)) {
         if ($owned -contains $port) { continue }
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
         $listener.ExclusiveAddressUse = $true

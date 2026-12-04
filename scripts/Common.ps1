@@ -33,6 +33,8 @@ $script:SiareComposeArgs = @('--project-name', $script:SiareProject, '--project-
     '--env-file', $script:SiareEnv, '--file', (Join-Path $script:SiareRoot 'compose.datos.yml'),
     '--file', (Join-Path $script:SiareRoot 'compose.apps.yml'))
 $script:SiareActiveDeployment = $null
+$script:SiareKidsServices = @()
+$kidsCompose = Join-Path $script:SiareRoot 'compose.kids.yml'
 $activeDeploymentPath = Join-Path $script:SiareRoot '.local/active-deployment.json'
 if (Test-Path -LiteralPath $activeDeploymentPath) {
     $script:SiareActiveDeployment = Get-Content -LiteralPath $activeDeploymentPath -Raw | ConvertFrom-Json
@@ -45,6 +47,12 @@ if (Test-Path -LiteralPath $activeDeploymentPath) {
     foreach ($file in $deployment.overrides) {
         $script:SiareComposeArgs += @('--file', (Resolve-Path -LiteralPath (Join-Path $script:SiareRoot $file)).Path)
     }
+    if ($deployment.images.PSObject.Properties['kids-game'] -or $deployment.images.PSObject.Properties['kids-mongo']) {
+        $script:SiareKidsServices = @('kids-mongo', 'kids-game')
+    }
+} elseif (Test-Path -LiteralPath $kidsCompose) {
+    $script:SiareComposeArgs += @('--file', $kidsCompose)
+    $script:SiareKidsServices = @('kids-mongo', 'kids-game')
 }
 $installerEnv = Join-Path $script:SiareRoot '.local/installer/settings.env'
 $installerGemini = Join-Path $script:SiareRoot '.local/installer/gemini.compose.json'
@@ -66,8 +74,10 @@ function Assert-SiareDeploymentImages {
     $images = $script:SiareActiveDeployment.images
     $services = @('core-api', 'progress-api', 'frontend')
     if ($images.PSObject.Properties['content-ai']) { $services += 'content-ai' }
+    $services += $script:SiareKidsServices
     foreach ($service in $services) {
-        $expected = $images.$service
+        $reference = $images.PSObject.Properties[$service]
+        $expected = if ($reference) { $reference.Value } else { '' }
         if ($expected -cnotmatch '^sha256:[0-9a-f]{64}$') { throw "Falta el ID de imagen aprobado para $service." }
         $image = $model.services.$service.image
         $observed = & docker image inspect --format '{{.Id}}' $image
@@ -75,6 +85,30 @@ function Assert-SiareDeploymentImages {
             throw "La imagen local de $service no coincide con el despliegue activo."
         }
     }
+}
+
+function Get-SiareKidsPort($Model) {
+    $bindings = @($Model.services.'kids-game'.ports)
+    if ($bindings.Count -ne 1 -or $bindings[0].host_ip -cne '127.0.0.1' -or
+        $bindings[0].target -ne 4173 -or $bindings[0].protocol -cne 'tcp' -or
+        $bindings[0].published -notmatch '^[0-9]{1,5}$' -or
+        [int]$bindings[0].published -lt 1024 -or [int]$bindings[0].published -gt 65535) {
+        throw 'Kids debe publicar un solo puerto TCP de loopback hacia 4173.'
+    }
+    $port = [int]$bindings[0].published
+    $origin = $Model.services.'kids-game'.environment.TASKUP_PUBLIC_ORIGIN
+    if ($origin -cne "http://localhost:$port" -or $origin -cne $Model.services.frontend.environment.KIDS_GAME_ORIGIN) {
+        throw 'Configura el mismo origen local de Kids en frontend y TaskUP, con el puerto publicado.'
+    }
+    return $port
+}
+
+function Convert-SiareBindPath([string]$Path) {
+    $normalized = $Path.Replace('\', '/')
+    if ($normalized -match '^/(?:run/desktop/mnt/host|host_mnt|mnt)/([a-zA-Z])/(.+)$') {
+        return $Matches[1] + ':/' + $Matches[2]
+    }
+    return $normalized
 }
 
 $script:SiareDataServices = @('mysql', 'mongo', 'cassandra', 'redis', 'clickhouse')
@@ -118,6 +152,10 @@ function Assert-SiareReadyForSplit {
 function Assert-SiareExclusiveVolumes {
     $owners = @{ 'mysql-data' = 'mysql'; 'mongo-data' = 'mongo'; 'mongo-config' = 'mongo';
         'cassandra-data' = 'cassandra'; 'redis-data' = 'redis'; 'clickhouse-data' = 'clickhouse'; 'jwt-keys' = 'core-api' }
+    if ($script:SiareKidsServices.Count) {
+        $owners['kids-mongo-data'] = 'kids-mongo'
+        $owners['kids-mongo-config'] = 'kids-mongo'
+    }
     foreach ($suffix in $owners.Keys) {
         $name = "${script:SiareProject}_$suffix"
         $ids = @(& docker ps -q --filter "volume=$name")

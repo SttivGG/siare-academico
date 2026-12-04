@@ -81,14 +81,6 @@ function Assert-SiareDataContinuity($Model) {
     }
 }
 
-function Convert-SiareBindPath([string]$Path) {
-    $normalized = $Path.Replace('\', '/')
-    if ($normalized -match '^/(?:run/desktop/mnt/host|host_mnt|mnt)/([a-zA-Z])/(.+)$') {
-        return $Matches[1] + ':/' + $Matches[2]
-    }
-    return $normalized
-}
-
 function Test-SiareDataAdministrators {
     try {
         Invoke-SiareCompose exec -T mysql sh -ec 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" exec mysql --user=root --batch --skip-column-names -e "SELECT 1"' | Out-Null
@@ -119,7 +111,7 @@ function Get-SiareImageRevision([string]$Context) {
 function Get-SiareBuildPlan($Model, [switch]$Update, [switch]$Provisioned) {
     $script:InstallerContexts = [ordered]@{
         'core-api' = 'services/core-api/siare-core'; 'content-ai' = 'services/content-ai'
-        'progress-api' = 'services/progress-api'; frontend = 'frontend'
+        'progress-api' = 'services/progress-api'; 'kids-game' = 'services/siare-kids'; frontend = 'frontend'
     }
     $script:InstallerImageFile = Join-Path $script:InstallPrivate 'images.json'
     $script:InstallerImages = @{}
@@ -144,7 +136,7 @@ function Get-SiareBuildPlan($Model, [switch]$Update, [switch]$Provisioned) {
 }
 
 function Test-SiareInstallerNeedsPull($Model) {
-    $images = @($script:SiareDataServices | ForEach-Object { $Model.services.$_.image })
+    $images = @(($script:SiareDataServices + 'kids-mongo') | ForEach-Object { $Model.services.$_.image })
     $images += 'node:24.22.2-bookworm-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9'
     foreach ($image in $images) {
         docker image inspect --format '{{.Id}}' $image | Out-Null
@@ -329,7 +321,7 @@ function Write-SiareInstallerInventory {
         $commit = & $git.Source -C $script:InstallRoot rev-parse HEAD 2>$null
         if ($LASTEXITCODE -eq 0) { Write-SiareInstallerStatus "Rama $revision. Commit $commit." }
     }
-    foreach ($service in @($script:SiareDataServices + $script:SiareAppServices)) {
+    foreach ($service in @($script:SiareDataServices + $script:SiareKidsServices + $script:SiareAppServices)) {
         $id = Invoke-SiareCompose ps --quiet $service
         $record = docker inspect --format '{{.Id}} {{.Image}} {{.State.Health.Status}}' $id
         if ($LASTEXITCODE -ne 0) { throw "No se pudo registrar el inventario de $service." }
