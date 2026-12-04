@@ -1,12 +1,12 @@
 # H8-A · SIARE Kids
 
-## Alcance del borrador
+TaskUP Aventura se abre en `/kids` bajo el layout autenticado de SIARE. El enlace Kids conserva su posición entre Mis materias y Sesiones, con colores por letra, gamepad, estrellas y movimiento opcional. El iframe muestra la interfaz original del juego.
 
-La rama `feature/h8-a-siare-kids` parte de `c9a89bd913aa11a38095bcdb04821f83ee206424`. Incluye el enlace Kids entre Mis materias y Sesiones y la página `/kids` bajo el layout autenticado de estudiantes. La página indica que el juego está pendiente. La navegación conserva el control de temas, el menú móvil y la barra contraída. El enlace tiene un nombre accesible, un indicador de página actual y una animación breve al pasar el puntero o usar el teclado. La animación respeta `prefers-reduced-motion`.
+## Autoría y procedencia
 
-## Autoría y autorización
+El desarrollo original es de **maicol438**. El autor autorizó expresamente al equipo de SIARE Académico a incorporar, reproducir, adaptar, distribuir y desplegar el código fuente y los recursos del juego, con reconocimiento de autoría. La autorización identifica al autor por su cuenta de GitHub. [Autorización en el PR #23](https://github.com/SttivGG/siare-academico/pull/23#issuecomment-7399400702).
 
-Git atribuye a `maicol438` el commit original `9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983`. El árbol de ese commit carece de archivo de licencia y el README no concede permiso de redistribución. La incorporación del código y de los recursos del juego queda pendiente de una autorización verificable de sus titulares. La auditoría usó una copia temporal del original fuera de la rama de SIARE. [Commit de TaskUP Aventura](https://github.com/maicol438/TaskUP-AVENTURA/commit/9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983).
+La fuente fijada es `9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983`, con árbol `030e474beb55e359a9bf12fe2171f8d4312ddb61`. El commit de importación `83ad22c1b7d569785863add78707530cfe3eadfd` conserva el árbol completo. El árbol `client/` de la integración tiene el mismo hash que el import, `29777417023133cbd72e75ad4e4852b34a1602d2`. Las adaptaciones están en el servidor de TaskUP, el contenedor y el código de integración de SIARE. Chispa, sonidos, animaciones, vestuario, guías, misiones, biblioteca y reglas de progresión se sirven desde el cliente original. [Commit original](https://github.com/maicol438/TaskUP-AVENTURA/commit/9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983).
 
 | Mundo | Niveles | Preguntas |
 | --- | ---: | ---: |
@@ -16,48 +16,61 @@ Git atribuye a `maicol438` el commit original `9070c1ec0b1bbbc1ab1ebf6f5df93ca27
 | Optimización | 4 | 20 |
 | Total | 13 | 65 |
 
-El recuento usa los datos del commit fijado. Cada nivel tiene cuatro preguntas en Aventura y una en Auditoría. [Contenido original](https://github.com/maicol438/TaskUP-AVENTURA/blob/9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983/client/src/data/content.js).
+Cada nivel tiene cuatro preguntas en Aventura y una en Auditoría. Quiz reutiliza las cuatro de Aventura con cronómetro.
 
-## Integración pendiente
+## Arquitectura y límites de confianza
 
-TaskUP sirve la interfaz, la API y Socket.IO desde el mismo origen. Sus cuentas tienen autenticación propia y usan un JWT de 30 días. MongoDB guarda el progreso y el texto extraído de los PDF, accesible desde su cuenta propietaria. El registro importa los eventos de la partida de invitado. El cierre de sesión de SIARE y el de TaskUP son operaciones independientes. [Persistencia y cuentas en el original](https://github.com/maicol438/TaskUP-AVENTURA/blob/9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983/README.md).
+- Next.js autentica al estudiante con el mecanismo habitual de SIARE. Solo el servidor de Next genera una URL `http://k-<partición>.localhost:3147/`. La partición deriva del identificador interno con HMAC y una clave exclusiva del frontend. La URL lleva únicamente el identificador opaco. El iframe usa `sandbox` con permisos para scripts, formularios y su propio origen, y `referrerPolicy="no-referrer"`.
+- Las cookies y credenciales de SIARE pertenecen a `127.0.0.1`. El juego usa hosts diferentes y accede únicamente a su propia API y WebSocket. SIARE restringe `frame-src` a los hosts de Kids y prohíbe que se enmarque `/kids`. TaskUP permite un único ancestro, el origen configurado de SIARE, y omite `X-Frame-Options` en el documento de entrada. Conserva los encabezados de Helmet en el resto de las respuestas.
+- El navegador separa el progreso de invitado, caché y sesión de TaskUP por origen. Cerrar sesión desde el menú de SIARE retira el iframe de las otras pestañas abiertas de Kids mediante `BroadcastChannel`. Al volver con el mismo estudiante, su origen y progreso local se recuperan. Borrar datos del navegador elimina el progreso de invitado.
+- Las cuentas de TaskUP siguen siendo independientes. El usuario elige un nombre y una contraseña de TaskUP. El registro importa el progreso de invitado de esa partición. El nombre queda indexado dentro de la partición y tanto la API como Socket.IO verifican la audiencia del JWT de TaskUP. MongoDB conserva progreso y texto extraído de los PDF vinculados al dueño. Cerrar SIARE desmonta Kids, pero no cierra la sesión propia de TaskUP dentro de la partición del estudiante. Esa sesión se puede cerrar en el perfil de TaskUP.
+- La partición opaca separa las sesiones normales de estudiantes en un mismo perfil. Quien controla ese perfil del navegador puede inspeccionar o borrar sus datos locales. Para dispositivos compartidos que requieran aislamiento de administración se deben usar perfiles de navegador o del sistema distintos.
 
-El juego guarda el progreso invitado bajo `taskup.v1.guest` en `localStorage`. Dos pestañas del mismo perfil y origen muestran la misma partida. Cambiar de estudiante de SIARE con un iframe de origen fijo dejaría esa partida disponible al siguiente estudiante y permitiría importarla al registrar otra cuenta. La sesión de TaskUP también usa almacenamiento del navegador. El aislamiento debe cubrir ambos estados y verificarse con dos estudiantes de SIARE que alternen sesión en un mismo perfil, con recarga y pestañas simultáneas. [Almacenamiento de TaskUP](https://github.com/maicol438/TaskUP-AVENTURA/blob/9070c1ec0b1bbbc1ab1ebf6f5df93ca27808a983/client/src/store/player.js).
+## Compose y persistencia
 
-El iframe requiere un hostname independiente del de SIARE porque las cookies no se aíslan por puerto. La respuesta HTML de TaskUP debe restringir `frame-ancestors` al origen exacto de SIARE y retirar el `X-Frame-Options` incompatible solo para esa respuesta. La política del padre debe autorizar únicamente el origen de juego, con una política de referrer que omita la URL de SIARE. La API y el transporte de Socket.IO permanecerían en el origen de TaskUP. La validación del navegador debe comprobar las solicitudes del iframe, del API y de Socket.IO para garantizar que no reciben cookies, tokens ni credenciales de SIARE.
+`compose.kids.yml` se agrega a la configuración oficial de SIARE. El frontend recibe únicamente la clave de partición. TaskUP recibe su secreto JWT y la contraseña de su usuario MongoDB con rol `readWrite` en `taskup`. MongoDB recibe además su propia contraseña de administración. `Initialize-SiareKids.ps1` crea estas cuatro credenciales si faltan y reutiliza las existentes. Se guardan como archivos fuera de Git en `.local/h8-a-kids/secrets`. La pérdida o rotación de la clave de partición cambia los orígenes y el alcance de las cuentas, por lo que la recuperación requiere conservarla junto al volumen de Kids.
 
-La configuración reproducible de Docker queda pendiente. Debe fijar el commit anterior, comprobar `/api/health` con MongoDB disponible y usar un servicio MongoDB propio, con autenticación, volumen separado y red privada. El MongoDB habitual de SIARE carece de relación con el juego.
+MongoDB solo se conecta a la red interna de Kids. Los volúmenes `kids-mongo-data` y `kids-mongo-config` son propios. El juego tiene un puerto de loopback para el navegador y un healthcheck que comprueba MongoDB. Las imágenes de base y el árbol original están fijados. La configuración local usa `127.0.0.1:3100` como origen padre y `*.localhost:3147` como familia de orígenes del juego. Para una instalación remota se requieren un dominio separado con DNS y TLS para los hosts de Kids y los dos orígenes configurados en Compose.
 
-## Pruebas ejecutadas
+En una instalación que ya usa las dos configuraciones oficiales, inicializa los secretos y agrega el overlay al final del modelo activo. Construye solo `kids-game` y `frontend` y conserva la imagen anterior del frontend antes de recrearlo. Levanta por separado `kids-mongo`, `kids-game` y `frontend` con `--no-deps --no-build --wait`, en ese orden. El manifiesto activo debe incluir el overlay y las referencias de imagen correspondientes. El control oficial de arranque inicia los componentes Kids como dependencias del frontend. Para detener solo Kids usa el modelo activo con `stop kids-game kids-mongo`.
 
-| Entorno | Prueba | Resultado |
+La reversión restaura el manifiesto anterior, recrea solo `frontend` con su imagen previa y detiene los dos servicios Kids. Se conservan los volúmenes y las cuatro credenciales de Kids.
+
+## Despliegue verificado el 3 de diciembre de 2026
+
+Proyecto Compose `siare-academico`, rama `feature/h8-a-siare-kids` y revisión de producto `09cdfba2d00f82a5c16f13b6eaf1c63e6ea4e26e`. El frontend instalado se compiló aplicando el diff de H8-A sobre la fuente de la imagen habitual, `547a894935efbff890d54b021448c6371e39a526`. La base preserva los cambios del instalador de SIARE que no están en la rama del PR.
+
+| Servicio | Contenedor en la instalación | Imagen activa |
 | --- | --- | --- |
-| Frontend SIARE | `npm test`, `npm run build`, `npm run typecheck` | 53 pruebas unitarias y ambas comprobaciones correctas |
-| Chrome, frontend SIARE en `127.0.0.1:3138` | `tests/e2e/kids.spec.ts` con el Core de pruebas de apariencia | 4/4. Acceso autenticado, orden, teclado, recarga, navegación, tema, móvil y movimiento reducido |
-| Chrome, frontend SIARE | `npm run test:e2e:appearance` | 10 de 12 casos correctos. Los dos fallos se reprodujeron en la revisión base de `main` y en el candidato |
-| TaskUP original, Node 22 | `npm test` y `npm run build` | 4/4 pruebas y compilación correcta en contenedor efímero |
-| Chrome, TaskUP original en `127.0.0.1:34173` | Recorrido de Aventura y Auditoría contra datos del commit | 4 mundos, 13 niveles y 65 preguntas. Se cotejaron enunciados, opciones y explicaciones |
-| Chrome, TaskUP original | Guía de estudio, Chispa, cobro de misión, vestuario y recarga | Correcto. Una segunda pestaña del mismo perfil vio las mismas 39 estrellas. Un contexto nuevo empezó con cero |
-| Chrome, TaskUP original | Registro con migración de invitado, cierre e inicio de sesión, PDF y Socket.IO | La cuenta recuperó sus 39 estrellas desde otro contexto. El PDF sobrevivió a la recarga y solo apareció en la biblioteca de su propietario. Un Quiz en móvil actualizó el XP en el otro contexto |
+| Frontend | `siare-academico-frontend-1` (`72a5e7a1b56d`) | `siare-academico-frontend:h8-a-09cdfba2d00f`, `sha256:a1a06eb30eeadd603f07945329324ac7715113808fff83e89d5df3225525fd2d` |
+| TaskUP | `siare-academico-kids-game-1` (`1470260e5b62`) | `siare-academico-kids:h8-a-09cdfba2d00f`, `sha256:38f7ade43bffed9701b43b7dc524f00d632f76b977ffcec53dc4c92daca77b0f` |
+| MongoDB de Kids | `siare-academico-kids-mongo-1` (`7081108c496e`) | `mongo:8.0.34@sha256:b9924c330a8bbc5800fe9c69f04a84e221eca7b28fd049a0354147d9908fa142` |
 
-Los dos casos de apariencia que fallaron comprueban el diálogo «Salir del cuaderno» y la transparencia del panel claro del cuaderno. La comprobación de transparencia midió 6,37 frente al mínimo de 10 en ambas revisiones. Los resultados del juego corresponden a la ejecución autónoma del original. La prueba integrada en `/kids` sigue pendiente.
+El arranque añadió `kids-mongo` y `kids-game` y recreó solo `frontend`. Los 11 servicios quedaron `healthy`. Los ocho contenedores preexistentes distintos de frontend conservaron ID, imagen y montajes. El hash de `.env` coincidió antes y después. Pasó el control oficial `scripts/Test-Siare.ps1` con las comprobaciones autenticadas de los cinco motores, los tres backends y el frontend. El puerto de MongoDB de Kids permanece interno.
 
-## Instalación habitual y reversión
+El manifiesto de la instalación apunta a los overlays de `.local/h8-a-kids/deployment-09cdfba2d00f/`. La imagen de reversión de frontend se verificó con ID `sha256:40b3435ecda970d58b73c3f590100c387e7ff70346537d138462c44a33cf59b5` y se conservó como `siare-academico-frontend:rollback-h8-a-40b3435ecda9`. Esa carpeta contiene `previous-deployment.json` y los inventarios `before-containers.txt` y `after-containers.txt`.
 
-La verificación del 3 de diciembre de 2026 consultó el proyecto Compose `siare-academico` y sus contenedores activos. Chrome recibió HTTP 200 en `http://127.0.0.1:3100/`, comprobó la redirección anónima de `/inicio` a `/login` y recibió estado `UP` en `/api/health`. La ruta Kids solo existe en el candidato y la instalación habitual devolvió HTTP 404.
+## Resultados de pruebas
 
-| Contenedor activo | Imagen activa al verificar |
-| --- | --- |
-| `siare-academico-frontend-1` | `siare-v101-frontend:installer-candidate` (`sha256:40b3435ecda970d58b73c3f590100c387e7ff70346537d138462c44a33cf59b5`) |
-| `siare-academico-core-api-1` | `siare-direct-core:1452a83029aa3ef30abb6aa0c17e8e0a4f3f7b98` |
-| `siare-academico-content-ai-1` | `siare-direct-content-ai:1452a83029aa3ef30abb6aa0c17e8e0a4f3f7b98` |
-| `siare-academico-progress-api-1` | `siare-h7c-candidate-progress-api:b2ca5f07b24e8ec8e005075fb566dad0b39b59ee` |
-| `siare-academico-mysql-1` | `mysql:8.4.13` |
-| `siare-academico-cassandra-1` | `cassandra:4.1.12` |
-| `siare-academico-redis-1` | `redis:7.4.12-alpine` |
-| `siare-academico-clickhouse-1` | `clickhouse/clickhouse-server:26.8.36.3` |
-| `siare-academico-mongo-1` | `mongo:8.0.34` |
+| Entorno | Comprobación | Resultado |
+| --- | --- | --- |
+| TaskUP, imagen Node 22 | `npm test` y `npm run build` | 7/7 pruebas. Incluye los cuatro casos originales y tres de origen, nombres de cuenta y JWT por partición |
+| Frontend de SIARE, imagen activa | `npm test`, `npm run build`, `npm run typecheck` | 53/53 pruebas y compilación correcta |
+| Frontend SIARE, instancia aislada | `npm run test:integration:identity` | 8/8 pruebas de sesión, CSRF, redirección e identidad federada |
+| Playwright, QA `127.0.0.1:3138` | `kids.spec.ts` y `taskup-kids.spec.ts` | 5 casos correctos. El recorrido de los 13 niveles se ejecutó una vez en escritorio |
+| Playwright, instalación habitual `127.0.0.1:3100` | `kids.spec.ts`, `taskup-kids.spec.ts` e `identity.spec.ts` | 7 casos correctos, incluido el recorrido completo de TaskUP en iframe. Se omitió repetir ese recorrido en móvil, donde sí se ejecutaron acceso, navegación, recarga, movimiento reducido e identidad |
+| Chrome, QA | Documento HTML en iframe desde un origen padre de prueba ajeno a SIARE | Chrome lo bloqueó por `frame-ancestors` y emitió `net::ERR_BLOCKED_BY_RESPONSE` |
+| MongoDB de QA | Recreación del contenedor con los mismos dos volúmenes | Persistieron la cuenta de prueba, su PDF y 680 XP. TaskUP recuperó la conexión |
+| Playwright de apariencia | `npm run test:e2e:appearance` | Pasaron 10 de 12. Los mismos dos casos fallaron en la base `c9a89bd` antes de H8-A |
 
-Los nueve contenedores estaban `healthy`. El juego de auditoría y su MongoDB se levantaron temporalmente en `siare-h8-audit-original` con un puerto de loopback distinto, base efímera y credenciales de prueba propias.
+En la prueba desplegada se cotejaron los 65 enunciados, sus opciones y explicaciones. También se verificaron Chispa, el control de sonido, una guía, el cobro de una misión, la compra y el equipamiento de una prenda, la recuperación de 39 estrellas tras recargar y una sincronización de +40 XP por Socket.IO. El primer estudiante conservó su partida al volver. El segundo empezó con cero estrellas en el mismo perfil de navegador, y las credenciales de TaskUP del primero no abrieron una cuenta en la segunda partición. Se subió un PDF sintético, se abrió tras recargar y no apareció en la sesión del segundo estudiante. Las solicitudes al juego se inspeccionaron para confirmar que no llevaban cookies de SIARE, su token de sesión ni el referrer de SIARE.
 
-El despliegue de H8-A queda pendiente. Al activar el candidato completo se debe conservar una referencia de la imagen de frontend activa para reversión, resolver los archivos Compose de la instalación efectiva y recrear solo los servicios del juego y el frontend. La aceptación requiere verificar el juego completo, el cambio de usuario y la salud de los servicios habituales en el navegador desde el puerto 3100.
+La regresión de apariencia conserva dos fallos previos en el cuaderno. El diálogo «Salir del cuaderno» no aparece en el caso probado y la transparencia del panel claro mide 6,37 frente al mínimo de 10. La aceptación de H8-A se hizo en Chrome para escritorio y con viewport móvil. La compatibilidad con navegadores que bloquean el almacenamiento de iframes de terceros queda fuera de esta comprobación.
+
+Para repetir las pruebas de navegador con cuentas de prueba en la instalación habitual:
+
+```powershell
+Set-Location frontend
+$env:E2E_BASE_URL = 'http://127.0.0.1:3100'
+npm.cmd run test:e2e -- tests/e2e/kids.spec.ts tests/e2e/taskup-kids.spec.ts tests/e2e/identity.spec.ts
+```

@@ -181,6 +181,15 @@ test("TaskUP íntegro dentro de SIARE, persistencia y cambio de estudiante", asy
   await game.getByRole("button", { name: /kids\.pdf/ }).click();
   await expect(game.locator(".material-text")).toContainText("Material sintetico de SIARE Kids");
 
+  const synchronized = await context.newPage();
+  await synchronized.goto("/kids");
+  const remote = await gameFrame(synchronized);
+  const displayedXP = remote.locator(".top-actions .xp");
+  const xpBeforeQuiz = Number.parseInt(await displayedXP.innerText(), 10);
+  await play(game, subjects[0], 0, "quiz", subjects[0].stages[0].questions.slice(0, -1));
+  await expect(displayedXP).toHaveText(`${xpBeforeQuiz + 40} XP`);
+  await synchronized.close();
+
   await logout();
   await login(second, false);
   await page.goto("/kids");
