@@ -1,0 +1,22 @@
+.trail { position:relative; isolation:isolate; overflow:hidden; height:clamp(325px,42vw,470px); border-radius:24px; background:#19164b; box-shadow:var(--shadow); border:1px solid var(--line); }
+.trail-art,.trail-nodes { position:absolute; width:100%; height:100%; inset:0; }
+.trail-art { z-index:-1; }
+.trail .map-heading { position:relative; display:inline-flex; margin:12px; max-width:calc(100% - 24px); }
+.trail-node { position:absolute; left:var(--node-x); top:var(--node-y); transform:translate(-50%,-60%); width:min(22%,145px); display:grid; justify-items:center; gap:3px; text-align:center; }
+.trail-medal { display:grid; place-items:center; width:clamp(36px,5.4vw,62px); height:clamp(39px,6vw,67px); font:700 clamp(1.1rem,2vw,1.7rem) var(--heading); color:#10294e; background:linear-gradient(145deg,#e0fcff 20%,#63e4e7 25%,#41b4da 56%,#1d95c0 60%,#aaf8fb 100%); clip-path:polygon(50% 0,96% 23%,96% 76%,50% 100%,4% 76%,4% 23%); }
+.trail-node b { background:#211949; color:#fff; border-radius:9px; padding:3px 6px; font-size:clamp(.69rem,1.45vw,.9rem); line-height:1.17; }
+.trail-node .stars { padding:3px 4px; background:#231b4b; border-radius:8px; color:#8f86ae; }
+.trail-node .stars .earned { color:#ffd458; }
+.trail-node.current .trail-medal,.trail-node:hover .trail-medal { filter:brightness(1.18); }
+.trail-node.current b { background:#ffe092; color:#473018; }
+.trail-node.cleared .trail-medal { background:linear-gradient(135deg,#e6ffd5,#64d5a2 58%,#38b983 59%,#95e8b0); }
+.trail-node.locked .trail-medal { background:linear-gradient(145deg,#c9c1db,#8f85ad); color:#33284c; }
+.trail-goal { display:flex; gap:10px; flex-wrap:wrap; align-items:center; padding:12px; }
+.trail-goal > div { flex:1 1 170px; }
+.trail-goal p { margin:4px 0; color:var(--muted); }
+.streak-card { background:radial-gradient(ellipse at 98% 0,#ff9b6555,transparent 47%),linear-gradient(135deg,color-mix(in srgb,#ffc080 29%,var(--surface)),var(--surface) 83%); }
+.streak-card .streak-number { color:#a0390c; }
+[data-theme=dark] .streak-card .streak-number { color:#ffad68; }
+.streak-card .week .today b { outline:2px solid #bd6019; outline-offset:1px; }
+.streak-card .week .complete b { background:#ff9d46; border-color:#ed832b; }
+.streak-goal { display:flex; justify-content:space-between; gap:6px; color:var(--muted); font-size:.85rem; }
